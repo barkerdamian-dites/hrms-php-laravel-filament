@@ -4,28 +4,28 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Dashboard;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Filament\Actions\Action;
+use Filament\Enums\GlobalSearchPosition;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Navigation\NavigationGroup;
 use Filament\Support\Colors\Color;
 use Filament\Support\Enums\Width;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Filament\Widgets\FilamentInfoWidget;
+use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
-use Filament\Actions\Action;
-use Filament\Enums\GlobalSearchPosition;
-use Filament\View\PanelsRenderHook;
-use Illuminate\Contracts\View\View;
-use Filament\Support\Facades\FilamentView;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -35,6 +35,7 @@ class AdminPanelProvider extends PanelProvider
             PanelsRenderHook::PAGE_END,
             fn (): View => view('filament.pages.footer-admin-panel'),
         );
+
         return $panel
             ->default()
             ->id('admin')
@@ -81,7 +82,7 @@ class AdminPanelProvider extends PanelProvider
                 'logout' => fn (Action $action) => $action
                     ->label('Log out')
                     ->icon('heroicon-s-arrow-left-start-on-rectangle')
-                    ->color('danger')
+                    ->color('danger'),
             ])
             ->favicon(asset('favicon.ico'))
             ->revealablePasswords(true)
@@ -90,6 +91,8 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Main')
                     ->collapsible(false),
                 NavigationGroup::make('Employees')
+                    ->collapsible(false),
+                NavigationGroup::make('Recruitment')
                     ->collapsible(false),
                 NavigationGroup::make('Organization')
                     ->collapsible(false),
@@ -109,7 +112,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->globalSearch(position: GlobalSearchPosition::Topbar)
             ->plugins([
-                FilamentShieldPlugin::make()
+                FilamentShieldPlugin::make(),
             ]);
     }
 }
