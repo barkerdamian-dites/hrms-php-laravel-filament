@@ -20,9 +20,13 @@ class EmployeeReport extends Page implements HasTable
     use InteractsWithTable;
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::UserGroup;
+
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
     protected static ?string $navigationLabel = 'Employee Directory';
+
     protected static ?int $navigationSort = 4;
+
     protected static ?string $title = 'Employee Directory';
 
     protected string $view = 'filament.pages.reports.report';
@@ -32,7 +36,7 @@ class EmployeeReport extends Page implements HasTable
         return $table
             ->query(
                 Employer::query()
-                    ->with(['department', 'position', 'branch', 'employmentStatus', 'manager'])
+                    ->with(['department', 'position', 'ministry', 'employmentStatus', 'manager'])
             )
             ->columns([
                 TextColumn::make('id')
@@ -58,9 +62,9 @@ class EmployeeReport extends Page implements HasTable
                     ->label('Position')
                     ->formatStateUsing(fn ($record) => $record->position?->getTranslation('name', 'en'))
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('hire_date')
                     ->label('Hire Date')
@@ -77,9 +81,9 @@ class EmployeeReport extends Page implements HasTable
                     ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),

@@ -21,9 +21,13 @@ class ProbationContractReport extends Page implements HasTable
     use InteractsWithTable;
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::Clock;
+
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
     protected static ?string $navigationLabel = 'Probation & Contracts';
+
     protected static ?int $navigationSort = 8;
+
     protected static ?string $title = 'Probation & Contract Expiry Report';
 
     protected string $view = 'filament.pages.reports.report';
@@ -35,9 +39,9 @@ class ProbationContractReport extends Page implements HasTable
                 Employer::query()
                     ->where(function (Builder $q) {
                         $q->whereNotNull('probation_period_end_date')
-                          ->orWhereNotNull('contract_expiry_date');
+                            ->orWhereNotNull('contract_expiry_date');
                     })
-                    ->with(['department', 'position', 'branch', 'employmentStatus'])
+                    ->with(['department', 'position', 'ministry', 'employmentStatus'])
             )
             ->columns([
                 TextColumn::make('id')
@@ -52,9 +56,9 @@ class ProbationContractReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('hire_date')
                     ->label('Hire Date')
@@ -73,8 +77,11 @@ class ProbationContractReport extends Page implements HasTable
                 TextColumn::make('probation_days_remaining')
                     ->label('Probation Days Left')
                     ->getStateUsing(function ($record) {
-                        if (! $record->probation_period_end_date) return '—';
+                        if (! $record->probation_period_end_date) {
+                            return '—';
+                        }
                         $days = (int) now()->startOfDay()->diffInDays($record->probation_period_end_date, false);
+
                         return $days;
                     })
                     ->color(fn ($state) => match (true) {
@@ -96,8 +103,11 @@ class ProbationContractReport extends Page implements HasTable
                 TextColumn::make('contract_days_remaining')
                     ->label('Contract Days Left')
                     ->getStateUsing(function ($record) {
-                        if (! $record->contract_expiry_date) return '—';
+                        if (! $record->contract_expiry_date) {
+                            return '—';
+                        }
                         $days = (int) now()->startOfDay()->diffInDays($record->contract_expiry_date, false);
+
                         return $days;
                     })
                     ->color(fn ($state) => match (true) {
@@ -113,9 +123,9 @@ class ProbationContractReport extends Page implements HasTable
                     ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),
@@ -141,7 +151,9 @@ class ProbationContractReport extends Page implements HasTable
                     ->native(false)
                     ->query(function (Builder $query, array $data) {
                         $days = (int) ($data['value'] ?? 0);
-                        if ($days <= 0) return;
+                        if ($days <= 0) {
+                            return;
+                        }
 
                         $until = now()->addDays($days);
                         $query->where(function (Builder $q) use ($until) {

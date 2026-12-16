@@ -8,21 +8,24 @@ use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Support\LogOptions;
 
-class SocialSecurityRule extends Model {
-
+class SocialSecurityRule extends Model
+{
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
 
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('payroll');
     }
 
-    protected static function booted(): void {
+    protected static function booted(): void
+    {
         static::saving(function ($rule) {
             if ($rule->effective_to !== null && $rule->effective_to <= $rule->effective_from) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
+                throw ValidationException::withMessages([
                     'effective_to' => 'Effective To date must be after Effective From date.',
                 ]);
             }
@@ -30,14 +33,14 @@ class SocialSecurityRule extends Model {
 
         static::created(function ($rule) {
             DB::transaction(function () use ($rule) {
-                static::where('branch_id', $rule->branch_id)
+                static::where('ministry_id', $rule->ministry_id)
                     ->where('employment_type', $rule->employment_type)
                     ->whereNull('effective_to')
                     ->where('id', '!=', $rule->id)
                     ->lockForUpdate()
                     ->get();
 
-                static::where('branch_id', $rule->branch_id)
+                static::where('ministry_id', $rule->ministry_id)
                     ->where('employment_type', $rule->employment_type)
                     ->whereNull('effective_to')
                     ->where('id', '!=', $rule->id)
@@ -45,9 +48,9 @@ class SocialSecurityRule extends Model {
             });
         });
     }
-    
+
     protected $fillable = [
-        'branch_id',
+        'ministry_id',
         'employment_type',
         'employer_percent',
         'employee_percent',
@@ -69,16 +72,18 @@ class SocialSecurityRule extends Model {
         'cap_enabled' => 'boolean',
     ];
 
-    public function branch() {
-        return $this->belongsTo(Branch::class);
+    public function ministry()
+    {
+        return $this->belongsTo(Ministry::class);
     }
 
-    public function employmentTypes() {
+    public function employmentTypes()
+    {
         return EmploymentType::labels();
     }
 
-    public function baseRules() {
+    public function baseRules()
+    {
         return SocialSecurityBaseRule::labels();
     }
-    
 }

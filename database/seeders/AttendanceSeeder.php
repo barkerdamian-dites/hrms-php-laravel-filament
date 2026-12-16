@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\AttendanceDevice;
-use App\Models\Branch;
 use App\Models\Employer;
 use App\Models\Holiday;
+use App\Models\Ministry;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -28,23 +28,23 @@ class AttendanceSeeder extends Seeder
         $this->seedEvents($devices);
     }
 
-    /** @return array<int, int> branch id => device id */
+    /** @return array<int, int> ministry id => device id */
     private function seedDevices(): array
     {
         $vendors = [
-            'Erbil Head Office' => ['vendor' => 'ZKTeco', 'name' => 'Main Entrance - SpeedFace V5L', 'ip' => '192.168.1.201', 'mac' => 'a4:d5:c2:62:3e:31'],
-            'Sulaymaniyah Branch' => ['vendor' => 'ZKTeco', 'name' => 'Reception - MB460', 'ip' => '192.168.2.201', 'mac' => 'a4:d5:c2:62:3e:32'],
-            'Duhok Branch' => ['vendor' => 'Hikvision', 'name' => 'Warehouse Gate - DS-K1T341', 'ip' => '192.168.3.201', 'mac' => 'a4:d5:c2:62:3e:33'],
-            'Baghdad Branch' => ['vendor' => 'Hikvision', 'name' => 'Lobby Terminal - DS-K1T671', 'ip' => '192.168.4.201', 'mac' => 'a4:d5:c2:62:3e:34'],
+            'Governor\'s Office' => ['vendor' => 'ZKTeco', 'name' => 'Main Entrance - SpeedFace V5L', 'ip' => '192.168.1.201', 'mac' => 'a4:d5:c2:62:3e:31'],
+            'Ministry of Health' => ['vendor' => 'ZKTeco', 'name' => 'Reception - MB460', 'ip' => '192.168.2.201', 'mac' => 'a4:d5:c2:62:3e:32'],
+            'Ministry of Education' => ['vendor' => 'Hikvision', 'name' => 'Warehouse Gate - DS-K1T341', 'ip' => '192.168.3.201', 'mac' => 'a4:d5:c2:62:3e:33'],
+            'Ministry of Finance' => ['vendor' => 'Hikvision', 'name' => 'Lobby Terminal - DS-K1T671', 'ip' => '192.168.4.201', 'mac' => 'a4:d5:c2:62:3e:34'],
         ];
 
         $map = [];
 
-        foreach (Branch::all() as $branch) {
-            $config = $vendors[$branch->getTranslation('name', 'en')] ?? $vendors['Erbil Head Office'];
+        foreach (Ministry::all() as $ministry) {
+            $config = $vendors[$ministry->getTranslation('name', 'en')] ?? $vendors['Governor\'s Office'];
 
             $device = AttendanceDevice::create([
-                'branch_id' => $branch->id,
+                'ministry_id' => $ministry->id,
                 'vendor' => $config['vendor'],
                 'name' => $config['name'],
                 'ip_address' => $config['ip'],
@@ -52,7 +52,7 @@ class AttendanceSeeder extends Seeder
                 'mac_address' => $config['mac'],
             ]);
 
-            $map[$branch->id] = $device->id;
+            $map[$ministry->id] = $device->id;
         }
 
         return $map;
@@ -61,9 +61,9 @@ class AttendanceSeeder extends Seeder
     /** @param array<int, int> $devices */
     private function seedEvents(array $devices): void
     {
-        $holidaysByBranch = Holiday::where('is_working_day_override', false)
+        $holidaysByMinistry = Holiday::where('is_working_day_override', false)
             ->get()
-            ->groupBy('branch_id')
+            ->groupBy('ministry_id')
             ->map(fn ($rows) => $rows->pluck('date')->map(fn ($d) => $d->format('Y-m-d'))->all())
             ->all();
 
@@ -79,8 +79,8 @@ class AttendanceSeeder extends Seeder
                 continue;
             }
 
-            $deviceId = $devices[$employer->branch_id] ?? null;
-            $holidays = $holidaysByBranch[$employer->branch_id] ?? [];
+            $deviceId = $devices[$employer->ministry_id] ?? null;
+            $holidays = $holidaysByMinistry[$employer->ministry_id] ?? [];
             $code = 'EMP-'.str_pad((string) $employer->id, 4, '0', STR_PAD_LEFT);
 
             for ($back = self::DAYS_OF_HISTORY; $back >= 1; $back--) {
@@ -176,7 +176,7 @@ class AttendanceSeeder extends Seeder
         $serials[$deviceId] = ($serials[$deviceId] ?? self::SERIAL_BASE) + 1;
 
         return [
-            'branch_id' => $employer->branch_id,
+            'ministry_id' => $employer->ministry_id,
             'employer_id' => $employer->id,
             'device_id' => $deviceId,
             'device_user_code' => $code,

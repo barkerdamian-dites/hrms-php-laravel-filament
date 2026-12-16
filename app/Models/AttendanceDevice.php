@@ -18,7 +18,7 @@ class AttendanceDevice extends Model
     }
 
     protected $fillable = [
-        'branch_id',
+        'ministry_id',
         'vendor',
         'name',
         'ip_address',
@@ -31,8 +31,8 @@ class AttendanceDevice extends Model
     protected $casts = [
     ];
 
-    public function branch()
+    public function ministry()
     {
-        return $this->belongsTo(Branch::class);
+        return $this->belongsTo(Ministry::class);
     }
 }

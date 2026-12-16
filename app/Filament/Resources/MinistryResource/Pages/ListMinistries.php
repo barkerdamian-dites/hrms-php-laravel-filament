@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Filament\Resources\BranchResource\Pages;
+namespace App\Filament\Resources\MinistryResource\Pages;
 
-use App\Filament\Resources\BranchResource;
+use App\Filament\Resources\MinistryResource;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
-class ListBranches extends ListRecords
+class ListMinistries extends ListRecords
 {
-    protected static string $resource = BranchResource::class;
+    protected static string $resource = MinistryResource::class;
 
     protected function getHeaderActions(): array
     {

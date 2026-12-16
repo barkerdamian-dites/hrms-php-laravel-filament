@@ -57,7 +57,7 @@ class SubmitLeaveRequest extends Page implements HasForms
     public function form(Schema $schema): Schema
     {
         $employee = $this->getEmployee();
-        $branchId = $employee->branch_id;
+        $ministryId = $employee->ministry_id;
 
         return $schema
             ->schema([
@@ -66,8 +66,8 @@ class SubmitLeaveRequest extends Page implements HasForms
                         Select::make('leave_type_id')
                             ->native(false)
                             ->label('Leave Type')
-                            ->options(function () use ($branchId) {
-                                return LeavePolicy::where('branch_id', $branchId)
+                            ->options(function () use ($ministryId) {
+                                return LeavePolicy::where('ministry_id', $ministryId)
                                     ->with('leaveType')
                                     ->get()
                                     ->pluck('leaveType')
@@ -89,7 +89,7 @@ class SubmitLeaveRequest extends Page implements HasForms
                                     : LeaveRequestDayPart::FullDay->value
                                 );
                             })
-                            ->helperText('Only leave types available for your branch are shown.'),
+                            ->helperText('Only leave types available for your ministry are shown.'),
 
                         TextEntry::make('leave_balance')
                             ->label('Your Balance')
@@ -124,7 +124,7 @@ class SubmitLeaveRequest extends Page implements HasForms
                         Select::make('day_part')
                             ->native(false)
                             ->label('Duration Type')
-                            ->options(function (callable $get) use ($branchId) {
+                            ->options(function (callable $get) use ($ministryId) {
                                 $leaveTypeId = $get('leave_type_id');
 
                                 if (! $leaveTypeId) {
@@ -132,7 +132,7 @@ class SubmitLeaveRequest extends Page implements HasForms
                                 }
 
                                 $leaveType = LeaveType::find($leaveTypeId);
-                                $policy = LeavePolicy::where('branch_id', $branchId)
+                                $policy = LeavePolicy::where('ministry_id', $ministryId)
                                     ->where('leave_type_id', $leaveTypeId)
                                     ->first();
 
@@ -285,7 +285,7 @@ class SubmitLeaveRequest extends Page implements HasForms
         $employee = $this->getEmployee();
         $data = $this->form->getState();
 
-        $policy = LeavePolicy::where('branch_id', $employee->branch_id)
+        $policy = LeavePolicy::where('ministry_id', $employee->ministry_id)
             ->where('leave_type_id', $data['leave_type_id'])
             ->first();
 
@@ -331,7 +331,7 @@ class SubmitLeaveRequest extends Page implements HasForms
 
         LeaveRequest::create([
             'employer_id' => $employee->id,
-            'branch_id' => $employee->branch_id,
+            'ministry_id' => $employee->ministry_id,
             'leave_type_id' => $data['leave_type_id'],
             'policy_id' => $policy?->id,
             'day_part' => $data['day_part'],

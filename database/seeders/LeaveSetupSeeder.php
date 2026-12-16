@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
 use App\Models\LeavePolicy;
 use App\Models\LeaveType;
+use App\Models\Ministry;
 use Database\Seeders\Support\Demo;
 use Illuminate\Database\Seeder;
 
@@ -78,7 +78,7 @@ class LeaveSetupSeeder extends Seeder
             ],
         ];
 
-        $branches = Branch::all();
+        $ministries = Ministry::all();
 
         foreach ($types as $data) {
             $policy = $data['policy'];
@@ -86,9 +86,9 @@ class LeaveSetupSeeder extends Seeder
 
             $type = LeaveType::create($data);
 
-            foreach ($branches as $branch) {
+            foreach ($ministries as $ministry) {
                 LeavePolicy::create([
-                    'branch_id' => $branch->id,
+                    'ministry_id' => $ministry->id,
                     'leave_type_id' => $type->id,
                     'accrual_enabled' => (bool) $policy['rate'],
                     'accrual_rate' => $policy['rate'],

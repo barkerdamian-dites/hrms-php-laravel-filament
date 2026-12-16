@@ -10,8 +10,8 @@ use App\Models\Employer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
-class EventController extends Controller {
-
+class EventController extends Controller
+{
     /**
      * Example Json Data from Hikvision Device
         {
@@ -72,15 +72,15 @@ class EventController extends Controller {
                 }
             }
         }
-    **/
-
-    public function eventData(Request $request) {
+     **/
+    public function eventData(Request $request)
+    {
 
         // Decode the incoming JSON data
         $data = json_decode($request->input('AccessControllerEvent'), true);
 
         // Always return 200 immediately — device must not retry
-        if (!$data) {
+        if (! $data) {
             return response('OK', 200);
         }
 
@@ -90,25 +90,26 @@ class EventController extends Controller {
         }
 
         // Extract attendance status to determine if this is a check-in/check-out event
-        $ac               = $data['AccessControllerEvent'] ?? null;
+        $ac = $data['AccessControllerEvent'] ?? null;
         $attendanceStatus = $ac['attendanceStatus'] ?? null;
 
         // Only process actual check-in / check-out punches, ignore door/system events
-        if (!$ac || !in_array($attendanceStatus, ['checkIn', 'checkOut'])) {
+        if (! $ac || ! in_array($attendanceStatus, ['checkIn', 'checkOut'])) {
             return response('OK', 200);
         }
 
         // Extract relevant fields with fallbacks
-        $macAddress   = $data['macAddress']         ?? null;
-        $dateTime     = $data['dateTime']           ?? now()->toIso8601String();
-        $employerName = $ac['name']                ?? 'unknown';
-        $employeeCode = $ac['employeeNoString']    ?? null;
+        $macAddress = $data['macAddress'] ?? null;
+        $dateTime = $data['dateTime'] ?? now()->toIso8601String();
+        $employerName = $ac['name'] ?? 'unknown';
+        $employeeCode = $ac['employeeNoString'] ?? null;
 
         // Look up device by MAC address
         $device = AttendanceDevice::where('mac_address', $macAddress)->first();
 
-        if (!$device) {
+        if (! $device) {
             Log::warning('Hikvision: device not registered', ['mac_address' => $macAddress]);
+
             return response('OK', 200);
         }
 
@@ -117,18 +118,20 @@ class EventController extends Controller {
             ? Employer::find((int) $employeeCode)
             : null;
 
-        if (!$employer) {
+        if (! $employer) {
             Log::warning('Hikvision: employer not found', ['employee_code' => $employeeCode, 'name' => $employerName]);
+
             return response('OK', 200);
         }
 
-        if (!$employer->branch_id) {
-            Log::warning('Hikvision: employer has no branch', ['employer_id' => $employer->id, 'name' => $employerName]);
+        if (! $employer->ministry_id) {
+            Log::warning('Hikvision: employer has no ministry', ['employer_id' => $employer->id, 'name' => $employerName]);
+
             return response('OK', 200);
         }
 
         $serialNo = $ac['serialNo'] ?? null;
-        $newType  = $attendanceStatus === 'checkIn' ? AttendanceEventType::In->value : AttendanceEventType::Out->value;
+        $newType = $attendanceStatus === 'checkIn' ? AttendanceEventType::In->value : AttendanceEventType::Out->value;
 
         // Guard 1: idempotency — block device retries sending the same event twice
         if ($serialNo && AttendanceEvent::where('device_id', $device->id)->where('device_serial_no', $serialNo)->exists()) {
@@ -145,19 +148,17 @@ class EventController extends Controller {
         }
 
         AttendanceEvent::create([
-            'branch_id'        => $employer->branch_id,
-            'employer_id'      => $employer->id,
-            'device_id'        => $device->id,
+            'ministry_id' => $employer->ministry_id,
+            'employer_id' => $employer->id,
+            'device_id' => $device->id,
             'device_user_code' => $employeeCode,
             'device_serial_no' => $serialNo,
-            'source'           => AttendanceEventSource::Biometric->value,
-            'event_type'       => $newType,
-            'event_at'         => $dateTime,
-            'is_valid'         => true,
+            'source' => AttendanceEventSource::Biometric->value,
+            'event_type' => $newType,
+            'event_at' => $dateTime,
+            'is_valid' => true,
         ]);
-        
-        
+
         return response('OK', 200);
     }
-
 }

@@ -3,7 +3,6 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Models\LeaveBalances;
-use App\Models\Employer;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Pages\Page;
@@ -21,9 +20,13 @@ class LeaveBalanceReport extends Page implements HasTable
     use InteractsWithTable;
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::Scale;
+
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
     protected static ?string $navigationLabel = 'Leave Balances';
+
     protected static ?int $navigationSort = 3;
+
     protected static ?string $title = 'Leave Balance Report';
 
     protected string $view = 'filament.pages.reports.report';
@@ -33,7 +36,7 @@ class LeaveBalanceReport extends Page implements HasTable
         return $table
             ->query(
                 LeaveBalances::query()
-                    ->with(['employer', 'employer.department', 'branch', 'leaveType'])
+                    ->with(['employer', 'employer.department', 'ministry', 'leaveType'])
             )
             ->columns([
                 TextColumn::make('employer.full_name')
@@ -45,9 +48,9 @@ class LeaveBalanceReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->employer?->department?->getTranslation('name', 'en'))
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('leaveType.name')
                     ->label('Leave Type')
@@ -69,9 +72,9 @@ class LeaveBalanceReport extends Page implements HasTable
                     ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),

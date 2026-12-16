@@ -5,9 +5,10 @@ namespace App\Filament\Resources;
 use App\Enums\EmploymentType;
 use App\Enums\SocialSecurityBaseRule;
 use App\Filament\Resources\SocialSecurityRuleResource\Pages;
-use App\Models\Branch;
+use App\Models\Ministry;
 use App\Models\SocialSecurityRule;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -16,7 +17,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -39,15 +39,15 @@ class SocialSecurityRuleResource extends Resource
             ->schema([
                 Section::make('Rule Setup')
                     ->schema([
-                        Select::make('branch_id')
+                        Select::make('ministry_id')
                             ->native(false)
-                            ->label('Branch')
-                            ->relationship('branch', 'name')
-                            ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                            ->label('Ministry')
+                            ->relationship('ministry', 'name')
+                            ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                             ->required()
                             ->searchable()
                             ->preload()
-                            ->helperText('The branch this rule applies to. Different branches or countries may have different social security laws.'),
+                            ->helperText('The ministry (or the Governor\'s Office) this rule applies to.'),
                         Select::make('employment_type')
                             ->native(false)
                             ->options(EmploymentType::labels())
@@ -99,7 +99,7 @@ class SocialSecurityRuleResource extends Resource
                         TextInput::make('cap_amount')
                             ->numeric()
                             ->nullable()
-                            ->hidden(fn ($get) => !$get('cap_enabled'))
+                            ->hidden(fn ($get) => ! $get('cap_enabled'))
                             ->helperText('The maximum social security contribution per month in the selected currency. Contributions will never exceed this amount.'),
                     ])
                     ->columns(2),
@@ -127,8 +127,8 @@ class SocialSecurityRuleResource extends Resource
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('employment_type')
                     ->badge()
@@ -166,16 +166,16 @@ class SocialSecurityRuleResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->searchable()
                     ->native(false)
                     ->preload(),
                 SelectFilter::make('employment_type')
                     ->options(EmploymentType::labels())
                     ->searchable()
-                    ->native(false)
+                    ->native(false),
             ])
             ->recordActions([
                 Actions\EditAction::make(),

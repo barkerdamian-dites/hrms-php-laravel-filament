@@ -7,10 +7,10 @@ use App\Enums\Gender;
 use App\Enums\MaritalStatus;
 use App\Filament\Resources\ApplicantResource\Pages;
 use App\Models\Applicant;
-use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Employer;
 use App\Models\EmploymentStatus;
+use App\Models\Ministry;
 use App\Models\Position;
 use BackedEnum;
 use Filament\Actions;
@@ -25,6 +25,8 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -271,6 +273,7 @@ class ApplicantResource extends Resource
             ->fillForm(fn (Applicant $record): array => [
                 'email' => $record->email,
                 'phone_number_1' => $record->phone,
+                'ministry_id' => $record->jobPosition?->department?->ministry_id ?? Ministry::governorOffice()->id,
                 'department_id' => $record->jobPosition?->department_id,
                 'position_id' => $record->jobPosition?->position_id,
                 'hire_date' => today()->toDateString(),
@@ -307,20 +310,23 @@ class ApplicantResource extends Resource
                         DatePicker::make('hire_date')
                             ->native(false)
                             ->required(),
+                        Select::make('ministry_id')
+                            ->label('Ministry / Office')
+                            ->native(false)
+                            ->options(fn (): array => Ministry::query()->hierarchyOrder()->get()->mapWithKeys(fn (Ministry $ministry): array => [$ministry->id => $ministry->getTranslation('name', 'en')])->all())
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('department_id', null)),
                         Select::make('department_id')
                             ->label('Department')
                             ->native(false)
-                            ->options(fn (): array => Department::all()->mapWithKeys(fn (Department $department): array => [$department->id => $department->getTranslation('name', 'en')])->all())
+                            ->options(fn (Get $get): array => Department::where('ministry_id', $get('ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->getTranslation('name', 'en')])->all())
                             ->searchable(),
                         Select::make('position_id')
                             ->label('Position')
                             ->native(false)
                             ->options(fn (): array => Position::all()->mapWithKeys(fn (Position $position): array => [$position->id => $position->getTranslation('name', 'en')])->all())
-                            ->searchable(),
-                        Select::make('branch_id')
-                            ->label('Branch')
-                            ->native(false)
-                            ->options(fn (): array => Branch::all()->mapWithKeys(fn (Branch $branch): array => [$branch->id => $branch->getTranslation('name', 'en')])->all())
                             ->searchable(),
                         Select::make('employment_status_id')
                             ->label('Employment Status')

@@ -5,23 +5,23 @@ namespace App\Filament\Resources;
 use App\Enums\LeaveRequestStatus;
 use App\Filament\Resources\LeaveRequestResource\Pages;
 use App\Filament\Resources\LeaveRequestResource\RelationManagers;
-use App\Models\Branch;
 use App\Models\Employer;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Models\Ministry;
 use BackedEnum;
 use Carbon\Carbon;
+use Filament\Actions;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
-
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -52,15 +52,15 @@ class LeaveRequestResource extends Resource
                             ->searchable()
                             ->preload()
                             ->helperText('The employee who is requesting time off.'),
-                        Select::make('branch_id')
+                        Select::make('ministry_id')
                             ->native(false)
-                            ->label('Branch')
-                            ->relationship('branch', 'name')
-                            ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                            ->label('Ministry')
+                            ->relationship('ministry', 'name')
+                            ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                             ->required()
                             ->searchable()
                             ->preload()
-                            ->helperText('The branch the employee belongs to. Leave policies are branch-specific.'),
+                            ->helperText('The ministry the employee belongs to. Leave policies are ministry-specific.'),
                         Select::make('leave_type_id')
                             ->native(false)
                             ->label('Leave Type')
@@ -74,11 +74,11 @@ class LeaveRequestResource extends Resource
                             ->native(false)
                             ->label('Leave Policy')
                             ->relationship('policy', 'id')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => "Policy #{$record->id} — " . ($record->branch?->getTranslation('name', 'en') ?? ''))
+                            ->getOptionLabelFromRecordUsing(fn ($record) => "Policy #{$record->id} — ".($record->ministry?->getTranslation('name', 'en') ?? ''))
                             ->searchable()
                             ->preload()
                             ->nullable()
-                            ->helperText('The rule set that controls approval steps, limits, and accrual for this request. Leave empty to use the default policy for this branch and leave type.'),
+                            ->helperText('The rule set that controls approval steps, limits, and accrual for this request. Leave empty to use the default policy for this ministry and leave type.'),
                     ])
                     ->columns(2),
 
@@ -127,10 +127,11 @@ class LeaveRequestResource extends Resource
                                 if ($minutes === null) {
                                     return 'Select dates and day part to calculate';
                                 }
+
                                 return "{$minutes} minutes ({$days} days)";
                             }),
-                        \Filament\Forms\Components\Hidden::make('duration_minutes'),
-                        \Filament\Forms\Components\Hidden::make('duration_days'),
+                        Hidden::make('duration_minutes'),
+                        Hidden::make('duration_days'),
                     ])
                     ->columns(2),
 
@@ -170,7 +171,7 @@ class LeaveRequestResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['employer', 'leaveType', 'branch']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['employer', 'leaveType', 'ministry']))
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
@@ -198,9 +199,11 @@ class LeaveRequestResource extends Resource
                         }
                         if ($record->leaveType?->default_unit === 'HOUR') {
                             $hours = round($record->duration_minutes / 60, 1);
+
                             return $hours == 1 ? '1 hr' : "{$hours} hrs";
                         }
                         $days = round($record->duration_minutes / 480, 2);
+
                         return $days == 1 ? '1 day' : "{$days} days";
                     }),
                 TextColumn::make('status')
@@ -208,8 +211,8 @@ class LeaveRequestResource extends Resource
                     ->color(fn (string $state) => LeaveRequestStatus::tryFrom($state)?->color() ?? 'gray')
                     ->formatStateUsing(fn (string $state) => LeaveRequestStatus::tryFrom($state)?->label() ?? $state)
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->dateTime()
@@ -227,9 +230,9 @@ class LeaveRequestResource extends Resource
                     ->searchable()
                     ->native(false)
                     ->preload(),
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->searchable()
                     ->native(false)
                     ->preload(),

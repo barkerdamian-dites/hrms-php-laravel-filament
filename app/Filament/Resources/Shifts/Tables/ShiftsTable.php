@@ -16,9 +16,9 @@ class ShiftsTable
         return $table
             ->columns([
                 TextColumn::make('id')->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('code')->badge()->sortable(),
                 TextColumn::make('name')
@@ -27,9 +27,9 @@ class ShiftsTable
                 TextColumn::make('end_time')->label('End'),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->searchable()
                     ->preload(),
                 SelectFilter::make('code')

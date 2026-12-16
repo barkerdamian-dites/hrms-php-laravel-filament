@@ -4,7 +4,7 @@ namespace App\Filament\Resources\Shifts\Schemas;
 
 use App\Enums\ShiftCode;
 use App\Filament\Concerns\HasTranslatableFields;
-use App\Models\Branch;
+use App\Models\Ministry;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TimePicker;
@@ -18,11 +18,11 @@ class ShiftForm
     {
         return $schema
             ->components([
-                Select::make('branch_id')
+                Select::make('ministry_id')
                     ->native(false)
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
-                    ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
+                    ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                     ->required()
                     ->searchable()
                     ->preload(),

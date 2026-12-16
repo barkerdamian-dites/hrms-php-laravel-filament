@@ -5,12 +5,13 @@ namespace App\Filament\Resources\EmployerResource\RelationManagers;
 use App\Models\EmployerShift;
 use App\Models\Shift;
 use BackedEnum;
+use Carbon\Carbon;
+use Filament\Actions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -35,13 +36,14 @@ class ShiftsRelationManager extends RelationManager
                     ->native(false)
                     ->label('Shift')
                     ->options(function () {
-                        $branchId = $this->getOwnerRecord()->branch_id;
-                        return Shift::where('branch_id', $branchId)
+                        $ministryId = $this->getOwnerRecord()->ministry_id;
+
+                        return Shift::where('ministry_id', $ministryId)
                             ->get()
                             ->mapWithKeys(fn ($shift) => [$shift->id => $shift->getTranslation('name', 'en')]);
                     })
                     ->required()
-                    ->helperText('Only shifts from this employee\'s branch are listed. If you can\'t find a shift, check that the shift is assigned to the same branch as this employee.'),
+                    ->helperText('Only shifts from this employee\'s ministry are listed. If you can\'t find a shift, check that the shift is assigned to the same ministry as this employee.'),
                 DatePicker::make('effective_from')
                     ->native(false)
                     ->label('From')
@@ -76,7 +78,7 @@ class ShiftsRelationManager extends RelationManager
                     ->sortable(),
                 TextColumn::make('effective_to')
                     ->label('To')
-                    ->formatStateUsing(fn ($state) => $state ? \Carbon\Carbon::parse($state)->toFormattedDateString() : 'Current')
+                    ->formatStateUsing(fn ($state) => $state ? Carbon::parse($state)->toFormattedDateString() : 'Current')
                     ->badge()
                     ->color(fn ($record) => $record->effective_to === null ? 'success' : 'gray')
                     ->sortable(),

@@ -44,7 +44,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'department_id',
         'position_id',
         'manager_id',
-        'branch_id',
+        'ministry_id',
         'hire_date',
         'probation_period_start_date',
         'probation_period_end_date',
@@ -82,9 +82,9 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         return $this->belongsTo(Employer::class, 'manager_id', 'id');
     }
 
-    public function branch()
+    public function ministry()
     {
-        return $this->belongsTo(Branch::class);
+        return $this->belongsTo(Ministry::class);
     }
 
     public function subordinates()

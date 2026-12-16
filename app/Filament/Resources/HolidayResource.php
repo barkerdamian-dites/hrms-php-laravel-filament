@@ -4,21 +4,21 @@ namespace App\Filament\Resources;
 
 use App\Filament\Concerns\HasTranslatableFields;
 use App\Filament\Resources\HolidayResource\Pages;
-use App\Models\Branch;
 use App\Models\Holiday;
+use App\Models\Ministry;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
-use Illuminate\Validation\Rule;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Validation\Rule;
 use UnitEnum;
 
 class HolidayResource extends Resource
@@ -37,11 +37,11 @@ class HolidayResource extends Resource
     {
         return $schema
             ->schema([
-                Select::make('branch_id')
+                Select::make('ministry_id')
                     ->native(false)
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
-                    ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
+                    ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                     ->required()
                     ->searchable()
                     ->preload(),
@@ -51,11 +51,11 @@ class HolidayResource extends Resource
                     ->required()
                     ->rules(fn ($get, $record) => [
                         Rule::unique('holidays', 'date')
-                            ->where('branch_id', $get('branch_id'))
+                            ->where('ministry_id', $get('ministry_id'))
                             ->ignore($record?->id),
                     ])
                     ->validationMessages([
-                        'unique' => 'A holiday already exists for this branch on the selected date.',
+                        'unique' => 'A holiday already exists for this ministry on the selected date.',
                     ]),
                 Toggle::make('is_working_day_override')
                     ->label('Working Day Override')
@@ -73,8 +73,8 @@ class HolidayResource extends Resource
                     ->formatStateUsing(fn ($record) => $record->getTranslation('name', 'en'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('date')
                     ->date()
@@ -97,12 +97,12 @@ class HolidayResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
-                    ->preload()
+                    ->preload(),
             ])
             ->recordActions([
                 Actions\EditAction::make(),
@@ -126,15 +126,15 @@ class HolidayResource extends Resource
     }
 
     // Global search configuration
-    
+
     protected static bool $isGloballySearchable = true;
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    public static function getGloballySearchableAttributes(): array {
+    public static function getGloballySearchableAttributes(): array
+    {
         return ['name'];
     }
 
     protected static ?bool $isGlobalSearchForcedCaseInsensitive = true;
-    
 }

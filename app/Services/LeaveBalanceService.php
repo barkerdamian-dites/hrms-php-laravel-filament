@@ -7,21 +7,22 @@ use App\Models\LeaveLedgerEntry;
 use App\Models\LeaveRequest;
 use Illuminate\Support\Facades\DB;
 
-class LeaveBalanceService {
-
-    /** 
+class LeaveBalanceService
+{
+    /**
      * Record a ledger entry and update the balance snapshot.
      */
-    public function recordEntry(int $employerId, int $branchId, int $leaveTypeId, string $entryType, int $amountMinutes,
-                                string $occurredOn, ?string $note = null, 
-                                ?int $leaveRequestId = null): LeaveLedgerEntry {
+    public function recordEntry(int $employerId, int $ministryId, int $leaveTypeId, string $entryType, int $amountMinutes,
+        string $occurredOn, ?string $note = null,
+        ?int $leaveRequestId = null): LeaveLedgerEntry
+    {
 
         // Use a transaction to ensure ledger entry and balance update are atomic
         // This prevents race conditions when multiple requests are processed concurrently
-        return DB::transaction(function () use ($employerId, $branchId, $leaveTypeId, $entryType, $amountMinutes, $occurredOn, $note, $leaveRequestId) {
+        return DB::transaction(function () use ($employerId, $ministryId, $leaveTypeId, $entryType, $amountMinutes, $occurredOn, $note, $leaveRequestId) {
             $entry = LeaveLedgerEntry::create([
                 'employer_id' => $employerId,
-                'branch_id' => $branchId,
+                'ministry_id' => $ministryId,
                 'leave_type_id' => $leaveTypeId,
                 'leave_request_id' => $leaveRequestId,
                 'entry_type' => $entryType,
@@ -29,26 +30,28 @@ class LeaveBalanceService {
                 'occurred_on' => $occurredOn,
                 'note' => $note,
             ]);
-            $this->refreshBalance($employerId, $branchId, $leaveTypeId);
+            $this->refreshBalance($employerId, $ministryId, $leaveTypeId);
+
             return $entry;
         });
-        
+
     }
 
     /**
      * Recalculate the balance snapshot from the ledger.
-    */
-    public function refreshBalance(int $employerId, int $branchId, int $leaveTypeId): LeaveBalances {
+     */
+    public function refreshBalance(int $employerId, int $ministryId, int $leaveTypeId): LeaveBalances
+    {
 
         $totalMinutes = LeaveLedgerEntry::where('employer_id', $employerId)
-            ->where('branch_id', $branchId)
+            ->where('ministry_id', $ministryId)
             ->where('leave_type_id', $leaveTypeId)
             ->sum('amount_minutes');
 
         $balance = LeaveBalances::updateOrCreate(
             [
                 'employer_id' => $employerId,
-                'branch_id' => $branchId,
+                'ministry_id' => $ministryId,
                 'leave_type_id' => $leaveTypeId,
             ],
             [
@@ -68,7 +71,7 @@ class LeaveBalanceService {
     {
         return $this->recordEntry(
             employerId: $request->employer_id,
-            branchId: $request->branch_id,
+            ministryId: $request->ministry_id,
             leaveTypeId: $request->leave_type_id,
             entryType: 'DEDUCTION',
             amountMinutes: -abs($request->duration_minutes),
@@ -85,7 +88,7 @@ class LeaveBalanceService {
     {
         return $this->recordEntry(
             employerId: $request->employer_id,
-            branchId: $request->branch_id,
+            ministryId: $request->ministry_id,
             leaveTypeId: $request->leave_type_id,
             entryType: 'REVERSAL',
             amountMinutes: abs($request->duration_minutes),

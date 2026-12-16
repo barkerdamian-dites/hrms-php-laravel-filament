@@ -20,7 +20,7 @@ class CareersController extends Controller
 
         $jobPositions = JobPosition::query()
             ->openForApplications()
-            ->with('department')
+            ->with('department.ministry')
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('title', 'like', "%{$search}%")
                 ->orWhere('location', 'like', "%{$search}%")))
@@ -40,7 +40,7 @@ class CareersController extends Controller
     {
         abort_unless($jobPosition->isOpenForApplications(), 404);
 
-        $jobPosition->load('department');
+        $jobPosition->load('department.ministry');
 
         return view('careers.show', ['jobPosition' => $jobPosition]);
     }

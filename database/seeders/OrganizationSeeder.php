@@ -2,9 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
-use App\Models\Department;
 use App\Models\EmploymentStatus;
+use App\Models\Ministry;
 use App\Models\Position;
 use Database\Seeders\Support\Demo;
 use Illuminate\Database\Seeder;
@@ -13,42 +12,52 @@ class OrganizationSeeder extends Seeder
 {
     public function run(): void
     {
-        $branches = [
+        // The migration creates the Governor's Office; the demo only gives it an address.
+        Ministry::governorOffice()->update([
+            'address' => Demo::t('Governorate Building, 60m Street, Erbil', 'بینای پارێزگا، شەقامی ٦٠ مەتری، هەولێر', 'مبنى المحافظة، شارع ٦٠ متر، أربيل'),
+        ]);
+
+        $ministries = [
             [
-                'name' => Demo::t('Erbil Head Office', 'نووسینگەی سەرەکی هەولێر', 'المكتب الرئيسي أربيل'),
-                'address' => Demo::t('60m Street, Erbil, Kurdistan Region', 'شەقامی ٦٠ مەتری، هەولێر، هەرێمی کوردستان', 'شارع ٦٠ متر، أربيل، إقليم كوردستان'),
-            ],
-            [
-                'name' => Demo::t('Sulaymaniyah Branch', 'لقی سلێمانی', 'فرع السليمانية'),
+                'name' => Demo::t('Ministry of Health', 'وەزارەتی تەندروستی', 'وزارة الصحة'),
                 'address' => Demo::t('Salim Street, Sulaymaniyah', 'شەقامی سالم، سلێمانی', 'شارع سالم، السليمانية'),
             ],
             [
-                'name' => Demo::t('Duhok Branch', 'لقی دهۆک', 'فرع دهوك'),
+                'name' => Demo::t('Ministry of Education', 'وەزارەتی پەروەردە', 'وزارة التربية'),
                 'address' => Demo::t('Nakhoshkhana Road, Duhok', 'ڕێگای نەخۆشخانە، دهۆک', 'طريق المستشفى، دهوك'),
             ],
             [
-                'name' => Demo::t('Baghdad Branch', 'لقی بەغدا', 'فرع بغداد'),
+                'name' => Demo::t('Ministry of Finance', 'وەزارەتی دارایی', 'وزارة المالية'),
                 'address' => Demo::t('Karrada, Baghdad', 'کەڕادە، بەغدا', 'الكرادة، بغداد'),
             ],
         ];
 
-        foreach ($branches as $branch) {
-            Branch::create($branch);
+        foreach ($ministries as $ministry) {
+            Ministry::create($ministry);
         }
 
-        $departments = [
-            Demo::t('Human Resources', 'سەرچاوەی مرۆیی', 'الموارد البشرية'),
-            Demo::t('Finance & Accounting', 'دارایی و ژمێریاری', 'المالية والمحاسبة'),
-            Demo::t('Information Technology', 'تەکنەلۆژیای زانیاری', 'تكنولوجيا المعلومات'),
-            Demo::t('Operations', 'کاروبارەکان', 'العمليات'),
-            Demo::t('Sales & Marketing', 'فرۆشتن و بازاڕکردن', 'المبيعات والتسويق'),
-            Demo::t('Logistics & Warehouse', 'گواستنەوە و کۆگا', 'الخدمات اللوجستية والمخازن'),
-            Demo::t('Legal Affairs', 'کاروباری یاسایی', 'الشؤون القانونية'),
-            Demo::t('Customer Support', 'پشتگیری کڕیار', 'دعم العملاء'),
+        $departmentNames = [
+            'Human Resources' => Demo::t('Human Resources', 'سەرچاوەی مرۆیی', 'الموارد البشرية'),
+            'Finance & Accounting' => Demo::t('Finance & Accounting', 'دارایی و ژمێریاری', 'المالية والمحاسبة'),
+            'Information Technology' => Demo::t('Information Technology', 'تەکنەلۆژیای زانیاری', 'تكنولوجيا المعلومات'),
+            'Administration' => Demo::t('Administration', 'کاروباری کارگێڕی', 'الشؤون الإدارية'),
+            'Public Relations & Media' => Demo::t('Public Relations & Media', 'پەیوەندییە گشتییەکان و ڕاگەیاندن', 'العلاقات العامة والإعلام'),
+            'Procurement & Logistics' => Demo::t('Procurement & Logistics', 'کڕین و گواستنەوە', 'المشتريات والخدمات اللوجستية'),
+            'Legal Affairs' => Demo::t('Legal Affairs', 'کاروباری یاسایی', 'الشؤون القانونية'),
+            'Citizen Services' => Demo::t('Citizen Services', 'خزمەتگوزاری هاووڵاتیان', 'خدمات المواطنين'),
         ];
 
-        foreach ($departments as $name) {
-            Department::create(['name' => $name]);
+        $structure = [
+            'Governor\'s Office' => ['Administration', 'Human Resources', 'Finance & Accounting', 'Information Technology', 'Public Relations & Media', 'Legal Affairs', 'Citizen Services'],
+            'Ministry of Health' => ['Administration', 'Finance & Accounting', 'Information Technology', 'Citizen Services'],
+            'Ministry of Education' => ['Public Relations & Media', 'Procurement & Logistics'],
+            'Ministry of Finance' => array_keys($departmentNames),
+        ];
+
+        foreach (Ministry::all() as $ministry) {
+            foreach ($structure[$ministry->getTranslation('name', 'en')] ?? [] as $departmentName) {
+                $ministry->departments()->create(['name' => $departmentNames[$departmentName]]);
+            }
         }
 
         $positions = [

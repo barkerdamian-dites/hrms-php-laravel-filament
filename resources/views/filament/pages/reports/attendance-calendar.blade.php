@@ -98,10 +98,10 @@
             </select>
         </div>
         <div class="att-field">
-            <label class="att-label">Branch</label>
-            <select wire:model.live="branchId" class="att-input">
-                <option value="">All branches</option>
-                @foreach($this->branchOptions() as $value => $label)
+            <label class="att-label">Ministry</label>
+            <select wire:model.live="ministryId" class="att-input">
+                <option value="">All ministries</option>
+                @foreach($this->ministryOptions() as $value => $label)
                     <option value="{{ $value }}">{{ $label }}</option>
                 @endforeach
             </select>
@@ -158,7 +158,7 @@
                         <tr>
                             <td class="att-emp">
                                 <div class="att-emp-name">{{ $row['name'] }}</div>
-                                <div class="att-sub">{{ $row['branch'] ?? '—' }}{{ $row['shift'] ? ' • ' . $row['shift'] : '' }}</div>
+                                <div class="att-sub">{{ $row['ministry'] ?? '—' }}{{ $row['shift'] ? ' • ' . $row['shift'] : '' }}</div>
                             </td>
                             @foreach($days as $day)
                                 @php

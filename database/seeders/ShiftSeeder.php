@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
+use App\Models\Ministry;
 use App\Models\Shift;
 use Database\Seeders\Support\Demo;
 use Illuminate\Database\Seeder;
@@ -16,9 +16,9 @@ class ShiftSeeder extends Seeder
         $sunToThu = [7, 1, 2, 3, 4];
         $satToThu = [6, 7, 1, 2, 3, 4];
 
-        foreach (Branch::all() as $branch) {
+        foreach (Ministry::all() as $ministry) {
             Shift::create([
-                'branch_id' => $branch->id,
+                'ministry_id' => $ministry->id,
                 'code' => 'MORNING',
                 'name' => Demo::t('Morning Shift', 'شیفتی بەیانی', 'الوردية الصباحية'),
                 'start_time' => '08:30',
@@ -27,7 +27,7 @@ class ShiftSeeder extends Seeder
             ]);
 
             Shift::create([
-                'branch_id' => $branch->id,
+                'ministry_id' => $ministry->id,
                 'code' => 'AFTERNOON',
                 'name' => Demo::t('Afternoon Shift', 'شیفتی نیوەڕۆ', 'الوردية المسائية'),
                 'start_time' => '14:00',
@@ -36,7 +36,7 @@ class ShiftSeeder extends Seeder
             ]);
 
             Shift::create([
-                'branch_id' => $branch->id,
+                'ministry_id' => $ministry->id,
                 'code' => 'NIGHT',
                 'name' => Demo::t('Night Shift', 'شیفتی شەو', 'الوردية الليلية'),
                 'start_time' => '22:00',

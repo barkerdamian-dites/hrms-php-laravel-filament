@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
 use App\Models\ExchangeRate;
+use App\Models\Ministry;
 use App\Models\PayrollPeriod;
 use App\Models\SocialSecurityRule;
 use App\Models\User;
@@ -56,9 +56,9 @@ class PayrollSeeder extends Seeder
     private function seedSocialSecurityRules(): void
     {
         // Iraqi social security: 12% employer / 5% employee on basic pay.
-        foreach (Branch::all() as $branch) {
+        foreach (Ministry::all() as $ministry) {
             SocialSecurityRule::create([
-                'branch_id' => $branch->id,
+                'ministry_id' => $ministry->id,
                 'employment_type' => null,
                 'employer_percent' => 12.0000,
                 'employee_percent' => 5.0000,
@@ -71,12 +71,12 @@ class PayrollSeeder extends Seeder
             ]);
         }
 
-        // Contract staff at head office are capped, to show the cap fields in use.
-        $erbil = Branch::all()->first(fn (Branch $b) => $b->getTranslation('name', 'en') === 'Erbil Head Office');
+        // Contract staff at the Governor's Office are capped, to show the cap fields in use.
+        $governorOffice = Ministry::all()->first(fn (Ministry $b) => $b->getTranslation('name', 'en') === 'Governor\'s Office');
 
-        if ($erbil) {
+        if ($governorOffice) {
             SocialSecurityRule::create([
-                'branch_id' => $erbil->id,
+                'ministry_id' => $governorOffice->id,
                 'employment_type' => 'contract',
                 'employer_percent' => 12.0000,
                 'employee_percent' => 5.0000,
@@ -92,7 +92,7 @@ class PayrollSeeder extends Seeder
 
     private function seedPayrollPeriods(): void
     {
-        foreach (Branch::all() as $branch) {
+        foreach (Ministry::all() as $ministry) {
             // Three closed months, then the month that is still open.
             for ($back = 3; $back >= 0; $back--) {
                 $start = Carbon::today()->subMonths($back)->startOfMonth();
@@ -105,11 +105,11 @@ class PayrollSeeder extends Seeder
                 };
 
                 PayrollPeriod::create([
-                    'branch_id' => $branch->id,
+                    'ministry_id' => $ministry->id,
                     'period_start' => $start->toDateString(),
                     'period_end' => $end->toDateString(),
                     // The Baghdad payroll is processed in local currency, the rest in USD.
-                    'processing_currency_code' => $branch->getTranslation('name', 'en') === 'Baghdad Branch' ? 'IQD' : 'USD',
+                    'processing_currency_code' => $ministry->getTranslation('name', 'en') === 'Ministry of Finance' ? 'IQD' : 'USD',
                     'exchange_rate_date' => null,
                     'status' => $status,
                     'approved_by_user_id' => $status === 'approved' ? User::where('email', 'admin@hrms.test')->value('id') : null,

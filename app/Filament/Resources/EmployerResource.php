@@ -231,13 +231,28 @@ class EmployerResource extends Resource
                                     ->schema([
                                         Grid::make(3)
                                             ->schema([
-                                                Select::make('department_id')
+                                                Select::make('ministry_id')
                                                     ->native(false)
-                                                    ->relationship('department', 'name')
+                                                    ->label('Ministry / Office')
+                                                    ->relationship('ministry', 'name', fn ($query) => $query->hierarchyOrder())
                                                     ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en'))
                                                     ->searchable()
                                                     ->preload()
-                                                    ->createOptionForm(DepartmentResource::form(Schema::make())->getComponents()),
+                                                    ->live()
+                                                    ->afterStateUpdated(fn ($set) => $set('department_id', null))
+                                                    ->helperText('The Governor\'s Office or the ministry the employee works for.'),
+                                                Select::make('department_id')
+                                                    ->native(false)
+                                                    ->relationship(
+                                                        'department',
+                                                        'name',
+                                                        fn ($query, $get) => $query->where('ministry_id', $get('ministry_id')),
+                                                    )
+                                                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en'))
+                                                    ->searchable()
+                                                    ->preload()
+                                                    ->disabled(fn ($get): bool => blank($get('ministry_id')))
+                                                    ->helperText(fn ($get): ?string => blank($get('ministry_id')) ? 'Choose the ministry first.' : null),
                                                 Select::make('position_id')
                                                     ->native(false)
                                                     ->relationship('position', 'name')
@@ -259,14 +274,6 @@ class EmployerResource extends Resource
                                                     ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('full_name', 'en'))
                                                     ->searchable()
                                                     ->preload(),
-                                                Select::make('branch_id')
-                                                    ->native(false)
-                                                    ->label('Branch')
-                                                    ->relationship('branch', 'name')
-                                                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en'))
-                                                    ->searchable()
-                                                    ->preload()
-                                                    ->createOptionForm(BranchResource::form(Schema::make())->getComponents()),
                                             ]),
                                     ]),
 
@@ -402,6 +409,11 @@ class EmployerResource extends Resource
                     ->label('Phone')
                     ->searchable()
                     ->toggleable(),
+                TextColumn::make('ministry.name')
+                    ->label('Ministry / Office')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('department.name')
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
@@ -448,10 +460,16 @@ class EmployerResource extends Resource
                     ->relationship('employmentStatus', 'code')
                     ->searchable()
                     ->preload(),
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry / Office')
+                    ->relationship('ministry', 'name', fn ($query) => $query->hierarchyOrder())
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en'))
+                    ->searchable()
+                    ->preload(),
                 SelectFilter::make('department_id')
                     ->label('Department')
-                    ->relationship('department', 'name')
-                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en'))
+                    ->relationship('department', 'name', fn ($query) => $query->with('ministry'))
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en').' — '.$record->ministry?->getTranslation('name', 'en'))
                     ->searchable()
                     ->preload(),
                 SelectFilter::make('position_id')

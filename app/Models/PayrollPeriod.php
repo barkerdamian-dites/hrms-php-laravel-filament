@@ -5,23 +5,25 @@ namespace App\Models;
 use App\Enums\PayrollPeriodStatus;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
-use App\Models\ExchangeRate;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Support\LogOptions;
 
-class PayrollPeriod extends Model {
-
+class PayrollPeriod extends Model
+{
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
 
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('payroll');
     }
 
-    protected static function booted() {
+    protected static function booted()
+    {
         static::updating(function ($payrollPeriod) {
             if ($payrollPeriod->getOriginal('immutable') === true) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
+                throw ValidationException::withMessages([
                     'immutable' => 'This payroll period is locked and cannot be modified.',
                 ]);
             }
@@ -35,8 +37,8 @@ class PayrollPeriod extends Model {
                     ->value('rate_date');
 
                 if (! $rateDate) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'processing_currency_code' => 'No exchange rate found for ' . $payrollPeriod->processing_currency_code . '. Please add one in Exchange Rates before creating this payroll period.',
+                    throw ValidationException::withMessages([
+                        'processing_currency_code' => 'No exchange rate found for '.$payrollPeriod->processing_currency_code.'. Please add one in Exchange Rates before creating this payroll period.',
                     ]);
                 }
 
@@ -44,9 +46,9 @@ class PayrollPeriod extends Model {
             }
         });
     }
-    
+
     protected $fillable = [
-        'branch_id',
+        'ministry_id',
         'period_start',
         'period_end',
         'processing_currency_code',
@@ -65,19 +67,21 @@ class PayrollPeriod extends Model {
         'period_end' => 'date',
         'exchange_rate_date' => 'date',
         'approved_at' => 'datetime',
-        'immutable' => 'boolean'
+        'immutable' => 'boolean',
     ];
 
-    public function branch() {
-        return $this->belongsTo(Branch::class);
+    public function ministry()
+    {
+        return $this->belongsTo(Ministry::class);
     }
 
-    public function approvedByUser() {
+    public function approvedByUser()
+    {
         return $this->belongsTo(User::class, 'approved_by_user_id');
     }
 
-    public function statuses() {
+    public function statuses()
+    {
         return PayrollPeriodStatus::labels();
     }
-
 }
