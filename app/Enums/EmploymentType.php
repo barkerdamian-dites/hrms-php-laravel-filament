@@ -2,11 +2,18 @@
 
 namespace App\Enums;
 
-enum EmploymentType: string
+use Filament\Support\Contracts\HasLabel;
+
+enum EmploymentType: string implements HasLabel
 {
     case FullTime = 'full_time';
     case PartTime = 'part_time';
     case Contract = 'contract';
+
+    public function getLabel(): string
+    {
+        return $this->label();
+    }
 
     public function label(): string
     {

@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Enums\EmploymentType;
+use App\Enums\JobPositionStatus;
+use App\Filament\Resources\JobPositionResource\Pages;
+use App\Models\Department;
+use App\Models\JobPosition;
+use App\Models\Position;
+use BackedEnum;
+use Filament\Actions;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\MarkdownEditor;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use UnitEnum;
+
+class JobPositionResource extends Resource
+{
+    protected static ?string $model = JobPosition::class;
+
+    protected static BackedEnum|string|null $navigationIcon = Heroicon::Megaphone;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Recruitment';
+
+    protected static ?string $navigationLabel = 'Job Openings';
+
+    protected static ?string $modelLabel = 'Job Opening';
+
+    protected static ?string $pluralModelLabel = 'Job Openings';
+
+    protected static ?int $navigationSort = 1;
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->schema([
+                Section::make('Position')
+                    ->icon(Heroicon::Briefcase)
+                    ->schema([
+                        TextInput::make('title')
+                            ->required()
+                            ->maxLength(255)
+                            ->columnSpanFull(),
+                        Grid::make(3)
+                            ->schema([
+                                Select::make('department_id')
+                                    ->native(false)
+                                    ->label('Department')
+                                    ->relationship('department', 'name')
+                                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->getTranslation('name', 'en'))
+                                    ->searchable()
+                                    ->preload(),
+                                Select::make('position_id')
+                                    ->native(false)
+                                    ->label('Internal Position')
+                                    ->relationship('position', 'name')
+                                    ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->getTranslation('name', 'en'))
+                                    ->searchable()
+                                    ->preload()
+                                    ->helperText('Used when a hired applicant is converted to an employee.'),
+                                TextInput::make('location')
+                                    ->maxLength(255),
+                                Select::make('employment_type')
+                                    ->native(false)
+                                    ->options(EmploymentType::class)
+                                    ->default(EmploymentType::FullTime)
+                                    ->required(),
+                                TextInput::make('salary_range')
+                                    ->maxLength(255)
+                                    ->placeholder('e.g. $1,200 - $1,800 / month'),
+                                DatePicker::make('closes_at')
+                                    ->native(false)
+                                    ->label('Applications Close On')
+                                    ->helperText('Leave empty to keep the opening until it is closed manually.'),
+                            ]),
+                    ]),
+                Section::make('Advertisement')
+                    ->icon(Heroicon::DocumentText)
+                    ->schema([
+                        MarkdownEditor::make('description')
+                            ->required()
+                            ->columnSpanFull(),
+                        MarkdownEditor::make('requirements')
+                            ->columnSpanFull(),
+                    ]),
+                Section::make('Publishing')
+                    ->icon(Heroicon::GlobeAlt)
+                    ->schema([
+                        Select::make('status')
+                            ->native(false)
+                            ->options(JobPositionStatus::class)
+                            ->default(JobPositionStatus::Draft)
+                            ->required()
+                            ->helperText('Only published openings appear on the public careers page.'),
+                    ]),
+            ])
+            ->columns(1);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('title')
+                    ->searchable()
+                    ->sortable()
+                    ->description(fn (JobPosition $record): ?string => $record->location),
+                TextColumn::make('department.name')
+                    ->label('Department')
+                    ->formatStateUsing(fn (JobPosition $record): ?string => $record->department?->getTranslation('name', 'en'))
+                    ->toggleable(),
+                TextColumn::make('employment_type')
+                    ->badge()
+                    ->color('gray')
+                    ->toggleable(),
+                TextColumn::make('status')
+                    ->badge()
+                    ->sortable(),
+                TextColumn::make('applicants_count')
+                    ->label('Applicants')
+                    ->counts('applicants')
+                    ->sortable(),
+                TextColumn::make('published_at')
+                    ->dateTime()
+                    ->sortable()
+                    ->toggleable(),
+                TextColumn::make('closes_at')
+                    ->label('Closes')
+                    ->date()
+                    ->sortable()
+                    ->color(fn (JobPosition $record): ?string => $record->closes_at?->isPast() && ! $record->closes_at->isToday() ? 'danger' : null),
+                TextColumn::make('created_at')
+                    ->dateTime()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('created_by')
+                    ->label('Created By')
+                    ->formatStateUsing(fn (JobPosition $record): ?string => $record->createdBy?->name)
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->options(JobPositionStatus::labels())
+                    ->native(false)
+                    ->multiple(),
+                SelectFilter::make('employment_type')
+                    ->options(EmploymentType::labels())
+                    ->native(false),
+                SelectFilter::make('department_id')
+                    ->label('Department')
+                    ->relationship('department', 'name')
+                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->getTranslation('name', 'en'))
+                    ->native(false)
+                    ->preload(),
+            ])
+            ->recordActions([
+                static::publishAction(),
+                static::closeAction(),
+                static::viewOnCareersSiteAction(),
+                Actions\EditAction::make(),
+                Actions\DeleteAction::make(),
+            ])
+            ->toolbarActions([
+                Actions\BulkActionGroup::make([
+                    Actions\DeleteBulkAction::make(),
+                ]),
+            ])
+            ->defaultSort('id', 'desc');
+    }
+
+    public static function publishAction(): Action
+    {
+        return Action::make('publish')
+            ->icon(Heroicon::RocketLaunch)
+            ->color('success')
+            ->requiresConfirmation()
+            ->modalDescription('The opening will be listed on the public careers page.')
+            ->visible(fn (JobPosition $record): bool => $record->status !== JobPositionStatus::Published)
+            ->authorize(fn (JobPosition $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(function (JobPosition $record): void {
+                $record->publish();
+
+                Notification::make()->title('Job opening published')->success()->send();
+            });
+    }
+
+    public static function closeAction(): Action
+    {
+        return Action::make('close')
+            ->icon(Heroicon::LockClosed)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalDescription('The opening will be removed from the careers page and stop accepting applications.')
+            ->visible(fn (JobPosition $record): bool => $record->status === JobPositionStatus::Published)
+            ->authorize(fn (JobPosition $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(function (JobPosition $record): void {
+                $record->close();
+
+                Notification::make()->title('Job opening closed')->success()->send();
+            });
+    }
+
+    public static function viewOnCareersSiteAction(): Action
+    {
+        return Action::make('viewOnCareersSite')
+            ->label('View Ad')
+            ->icon(Heroicon::ArrowTopRightOnSquare)
+            ->color('gray')
+            ->url(fn (JobPosition $record): string => route('careers.show', $record))
+            ->openUrlInNewTab()
+            ->visible(fn (JobPosition $record): bool => $record->status === JobPositionStatus::Published);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListJobPositions::route('/'),
+            'create' => Pages\CreateJobPosition::route('/create'),
+            'edit' => Pages\EditJobPosition::route('/{record}/edit'),
+        ];
+    }
+
+    protected static bool $isGloballySearchable = true;
+
+    protected static ?string $recordTitleAttribute = 'title';
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['title', 'location'];
+    }
+}
