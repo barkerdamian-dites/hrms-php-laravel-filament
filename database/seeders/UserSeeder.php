@@ -60,10 +60,10 @@ class UserSeeder extends Seeder
         $hrFull = [
             'Employer', 'Document', 'LeaveRequest', 'LeaveType', 'LeavePolicy',
             'LeaveBalances', 'LeaveLedgerEntry', 'Holiday', 'AttendanceEvent',
-            'AttendanceDevice', 'EmployerShift', 'Shift',
+            'AttendanceDevice', 'EmployerShift', 'Shift', 'EmploymentAction',
         ];
 
-        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity'];
+        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow'];
 
         $hrPermissions = [];
 

@@ -85,7 +85,9 @@
                                     <x-filament::icon icon="heroicon-s-star" class="size-5" />
                                 </div>
                                 <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">Head of Government</p>
-                                <h2 class="mt-1 text-lg font-semibold text-gray-950 dark:text-white">{{ $governorOffice->displayName() }}</h2>
+                                <h2 class="mt-1 text-lg font-semibold text-gray-950 dark:text-white">
+                                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $governorOffice->id]) }}" class="hover:text-primary-600 hover:underline" title="Show the employee chart">{{ $governorOffice->displayName() }}</a>
+                                </h2>
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                                     {{ $totals['ministries'] }} {{ str('ministry')->plural($totals['ministries']) }} ·
                                     {{ $governorOffice->employers_count }} direct {{ str('employee')->plural($governorOffice->employers_count) }}
@@ -146,42 +148,9 @@
 
         <p class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             <x-filament::icon icon="heroicon-m-information-circle" class="size-4" />
-            Hover a box to edit, add or delete. Drag a department onto another column to move it, along with its employees.
+            Click a ministry or department name to see its employees. Hover a box to edit, add or delete. Drag a department onto another column to move it, along with its employees.
         </p>
     </div>
 
-    <style>
-        .org-chart { --org-line: rgb(209 213 219); }
-        .dark .org-chart { --org-line: rgb(255 255 255 / 0.15); }
-
-        .org-tree, .org-tree ul { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; }
-        .org-tree ul { position: relative; padding-top: 28px; align-items: flex-start; }
-        .org-tree li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 28px 10px 0; }
-        .org-tree > li { padding-top: 0; }
-
-        /* Horizontal bar + drop to each child */
-        .org-tree ul > li::before,
-        .org-tree ul > li::after { content: ''; position: absolute; top: 0; width: 50%; height: 28px; border-top: 2px solid var(--org-line); }
-        .org-tree ul > li::before { right: 50%; }
-        .org-tree ul > li::after { left: 50%; border-left: 2px solid var(--org-line); }
-        .org-tree ul > li:first-child::before,
-        .org-tree ul > li:last-child::after { border-top: 0; }
-        .org-tree ul > li:last-child::before { border-right: 2px solid var(--org-line); border-top-right-radius: 10px; }
-        .org-tree ul > li:first-child::after { border-top-left-radius: 10px; }
-        .org-tree ul > li:only-child::before { display: none; }
-        .org-tree ul > li:only-child::after { border-top: 0; border-radius: 0; }
-
-        /* Line down from a parent to its children's bar */
-        .org-tree ul::before { content: ''; position: absolute; top: 0; left: 50%; height: 28px; border-left: 2px solid var(--org-line); }
-
-        /* Departments hang from their ministry in a vertical stack */
-        .org-stack { position: relative; margin-left: 18px; padding-left: 18px; border-left: 2px solid var(--org-line); }
-        .org-stack > .org-dept { position: relative; }
-        .org-stack > .org-dept::before { content: ''; position: absolute; left: -18px; top: 50%; width: 16px; border-top: 2px solid var(--org-line); }
-        .org-stack > :last-child::after { content: ''; position: absolute; left: -20px; top: calc(50% + 1px); bottom: -2px; border-left: 4px solid rgb(249 250 251); }
-        .dark .org-stack > :last-child::after { border-left-color: rgb(3 7 18); }
-
-        .org-match { outline: 3px solid rgb(250 204 21); outline-offset: 3px; }
-        .org-drop { outline: 2px dashed var(--color-primary-500, #3b82f6); outline-offset: 6px; border-radius: 1rem; }
-    </style>
+    @include('filament.pages.partials.org-tree-styles')
 </x-filament-panels::page>

@@ -38,7 +38,7 @@ class OrganizationChart extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Governor\'s Office → Ministries → Departments. Drag a department onto another ministry to move it.';
+        return 'Governor\'s Office → Ministries → Departments. Click a name to see its employee chart; drag a department onto another ministry to move it.';
     }
 
     /**

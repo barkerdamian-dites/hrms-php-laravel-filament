@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\EmploymentActionStatus;
+use App\Enums\EmploymentActionType;
 use App\Enums\Gender;
 use App\Enums\MaritalStatus;
 use App\Models\Concerns\HasActivityLogging;
@@ -100,6 +102,19 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     public function compensations()
     {
         return $this->hasMany(EmployerCompensation::class);
+    }
+
+    public function employmentActions()
+    {
+        return $this->hasMany(EmploymentAction::class);
+    }
+
+    /** The acting appointment currently in effect, if any. */
+    public function activeActing()
+    {
+        return $this->hasOne(EmploymentAction::class)
+            ->where('type', EmploymentActionType::Acting)
+            ->where('status', EmploymentActionStatus::InEffect);
     }
 
     public function leaveRequests()

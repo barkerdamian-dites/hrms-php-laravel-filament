@@ -30,7 +30,9 @@
             </div>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ $isGovernorOffice ? 'Governor\'s Office' : 'Ministry' }}</p>
-                <h3 class="font-semibold leading-snug text-gray-950 [overflow-wrap:anywhere] dark:text-white">{{ $heading }}</h3>
+                <h3 class="font-semibold leading-snug text-gray-950 [overflow-wrap:anywhere] dark:text-white">
+                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $unit->id]) }}" class="hover:text-primary-600 hover:underline dark:hover:text-primary-400" title="Show the employee chart">{{ $heading }}</a>
+                </h3>
                 <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                     {{ $subheading ?? $unit->departments->count().' '.str('department')->plural($unit->departments->count()).' · '.$unit->employers_count.' '.str('employee')->plural($unit->employers_count) }}
                 </p>
@@ -44,6 +46,8 @@
             </button>
 
             <div class="flex gap-0.5 opacity-60 transition group-hover:opacity-100">
+                <x-filament::icon-button icon="heroicon-m-user-group" color="gray" size="sm" label="Employee chart" tooltip="Employee chart"
+                    :href="\App\Filament\Pages\TeamChart::getUrl(['ministry' => $unit->id])" tag="a" />
                 @if ($can['createDepartment'])
                     <x-filament::icon-button icon="heroicon-m-plus" color="primary" size="sm" label="Add department" tooltip="Add department"
                         wire:click="mountAction('createDepartment', { ministry: {{ $unit->id }} })" />
@@ -82,7 +86,7 @@
                         <x-filament::icon icon="heroicon-m-bars-2" class="size-4 shrink-0 text-gray-300 dark:text-gray-600" />
                     @endif
                     <div class="min-w-0 flex-1">
-                        <p class="text-sm font-medium leading-snug text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">{{ $department->displayName() }}</p>
+                        <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['department' => $department->id]) }}" draggable="false" class="block text-sm font-medium leading-snug text-gray-900 [overflow-wrap:anywhere] hover:text-primary-600 hover:underline dark:text-gray-100 dark:hover:text-primary-400" title="Show the employee chart">{{ $department->displayName() }}</a>
                         <p class="text-xs text-gray-500 dark:text-gray-400">{{ $department->employers_count }} {{ str('employee')->plural($department->employers_count) }}</p>
                     </div>
                     <div class="flex shrink-0 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">

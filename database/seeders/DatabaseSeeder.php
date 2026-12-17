@@ -34,6 +34,7 @@ class DatabaseSeeder extends Seeder
             SalaryStructureSeeder::class,
             ShiftSeeder::class,
             LeaveSetupSeeder::class,
+            ApprovalWorkflowSeeder::class,
             EmployerSeeder::class,
             HolidaySeeder::class,
             PayrollSeeder::class,

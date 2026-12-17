@@ -518,6 +518,7 @@ class EmployerResource extends Resource
         return [
             RelationManagers\DocumentsRelationManager::class,
             RelationManagers\CompensationsRelationManager::class,
+            RelationManagers\EmploymentActionsRelationManager::class,
             RelationManagers\ShiftsRelationManager::class,
             RelationManagers\ActivitiesRelationManager::class,
         ];
