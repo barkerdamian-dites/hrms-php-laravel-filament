@@ -26,7 +26,7 @@ class LeaveBalanceCalculator
     {
         $zero = ['minutes' => 0, 'days' => 0.0, 'accrued' => 0, 'used' => 0, 'pending' => 0];
 
-        $policy = LeavePolicy::where('branch_id', $employee->branch_id)
+        $policy = LeavePolicy::where('ministry_id', $employee->ministry_id)
             ->where('leave_type_id', $leaveTypeId)
             ->first();
 
@@ -61,9 +61,9 @@ class LeaveBalanceCalculator
 
         return [
             'minutes' => $available,
-            'days'    => round($available / 480, 2),
+            'days' => round($available / 480, 2),
             'accrued' => $accrued,
-            'used'    => $used,
+            'used' => $used,
             'pending' => $pending,
         ];
     }
@@ -127,18 +127,18 @@ class LeaveBalanceCalculator
     private function computeAccrued(LeavePolicy $policy, Carbon $periodStart): int
     {
         $today = Carbon::today();
-        $rate  = (float) $policy->accrual_rate;
+        $rate = (float) $policy->accrual_rate;
 
         if (! $rate || $periodStart->isAfter($today)) {
             return 0;
         }
 
         $minutes = match ($policy->accrual_unit) {
-            LeaveAccrualUnit::DayPerYear   => (int) round($rate * 480),
-            LeaveAccrualUnit::HourPerYear  => (int) round($rate * 60),
-            LeaveAccrualUnit::DayPerMonth  => (int) round($rate * 480 * min(12, (int) $periodStart->diffInMonths($today))),
-            LeaveAccrualUnit::HourPerMonth => (int) round($rate * 60  * min(12, (int) $periodStart->diffInMonths($today))),
-            default                        => 0,
+            LeaveAccrualUnit::DayPerYear => (int) round($rate * 480),
+            LeaveAccrualUnit::HourPerYear => (int) round($rate * 60),
+            LeaveAccrualUnit::DayPerMonth => (int) round($rate * 480 * min(12, (int) $periodStart->diffInMonths($today))),
+            LeaveAccrualUnit::HourPerMonth => (int) round($rate * 60 * min(12, (int) $periodStart->diffInMonths($today))),
+            default => 0,
         };
 
         return $this->applyAnnualCap($minutes, $policy);

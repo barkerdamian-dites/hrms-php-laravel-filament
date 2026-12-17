@@ -4,8 +4,8 @@ namespace App\Filament\Resources;
 
 use App\Enums\PayrollPeriodStatus;
 use App\Filament\Resources\PayrollPeriodResource\Pages;
-use App\Models\Branch;
 use App\Models\ExchangeRate;
+use App\Models\Ministry;
 use App\Models\PayrollPeriod;
 use BackedEnum;
 use Filament\Actions;
@@ -40,15 +40,15 @@ class PayrollPeriodResource extends Resource
             ->schema([
                 Section::make('Period Details')
                     ->schema([
-                        Select::make('branch_id')
+                        Select::make('ministry_id')
                             ->native(false)
-                            ->label('Branch')
-                            ->relationship('branch', 'name')
-                            ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                            ->label('Ministry')
+                            ->relationship('ministry', 'name')
+                            ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                             ->required()
                             ->searchable()
                             ->preload()
-                            ->helperText('The company branch this payroll period belongs to. Each branch runs its own payroll independently.'),
+                            ->helperText('The ministry (or the Governor\'s Office) this payroll period belongs to. Each runs its own payroll independently.'),
                         DatePicker::make('period_start')
                             ->native(false)
                             ->required()
@@ -127,8 +127,8 @@ class PayrollPeriodResource extends Resource
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('period_start')
                     ->date()
@@ -161,9 +161,9 @@ class PayrollPeriodResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),

@@ -4,10 +4,11 @@ namespace App\Filament\Resources;
 
 use App\Enums\LeaveLedgerEntryType;
 use App\Filament\Resources\LeaveLedgerEntryResource\Pages;
-use App\Models\Branch;
 use App\Models\Employer;
 use App\Models\LeaveLedgerEntry;
+use App\Models\Ministry;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -16,7 +17,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -45,11 +45,11 @@ class LeaveLedgerEntryResource extends Resource
                         ->required()
                         ->searchable()
                         ->preload(),
-                    Select::make('branch_id')
+                    Select::make('ministry_id')
                         ->native(false)
-                        ->label('Branch')
-                        ->relationship('branch', 'name')
-                        ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                        ->label('Ministry')
+                        ->relationship('ministry', 'name')
+                        ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                         ->required()
                         ->searchable()
                         ->preload(),
@@ -105,9 +105,9 @@ class LeaveLedgerEntryResource extends Resource
                     ->formatStateUsing(fn ($record) => $record->employer?->getTranslation('full_name', 'en'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable()
                     ->toggleable(),
                 TextColumn::make('leaveType.name')
@@ -140,9 +140,9 @@ class LeaveLedgerEntryResource extends Resource
                     ->options(LeaveLedgerEntryType::labels())
                     ->searchable()
                     ->native(false),
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->searchable()
                     ->native(false)
                     ->preload(),

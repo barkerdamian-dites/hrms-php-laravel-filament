@@ -6,9 +6,10 @@ use App\Enums\AttendanceEventSource;
 use App\Enums\AttendanceEventType;
 use App\Filament\Resources\AttendanceEventResource\Pages;
 use App\Models\AttendanceEvent;
-use App\Models\Branch;
 use App\Models\Employer;
+use App\Models\Ministry;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -19,7 +20,6 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -48,15 +48,15 @@ class AttendanceEventResource extends Resource
                     ->icon(Heroicon::InformationCircle)
                     ->schema([
                         Grid::make(3)->schema([
-                            Select::make('branch_id')
+                            Select::make('ministry_id')
                                 ->native(false)
-                                ->label('Branch')
-                                ->relationship('branch', 'name')
-                                ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                                ->label('Ministry')
+                                ->relationship('ministry', 'name')
+                                ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                                 ->required()
                                 ->searchable()
                                 ->preload()
-                                ->helperText('The branch where this clock-in/out happened.'),
+                                ->helperText('The ministry where this clock-in/out happened.'),
                             Select::make('employer_id')
                                 ->native(false)
                                 ->label('Employee')
@@ -106,7 +106,7 @@ class AttendanceEventResource extends Resource
                             ->image()
                             ->maxSize(5120)
                             ->columnSpanFull()
-                            ->helperText('Optional. A photo taken by the employee at clock-in time. Required only if the branch setting "Require Selfie" is enabled.'),
+                            ->helperText('Optional. A photo taken by the employee at clock-in time. Required only if the ministry setting "Require Selfie" is enabled.'),
                         Toggle::make('is_valid')
                             ->label('Valid')
                             ->default(true)
@@ -115,7 +115,7 @@ class AttendanceEventResource extends Resource
                         TextInput::make('invalid_reason')
                             ->label('Invalid Reason')
                             ->maxLength(255)
-                            ->visible(fn ($get) => !$get('is_valid'))
+                            ->visible(fn ($get) => ! $get('is_valid'))
                             ->helperText('Briefly explain why this record is invalid (e.g. "Duplicate entry", "Device malfunction at 09:15").'),
                     ]),
             ]);
@@ -132,9 +132,9 @@ class AttendanceEventResource extends Resource
                     ->formatStateUsing(fn ($record) => $record->employer?->getTranslation('full_name', 'en'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('source')
                     ->badge()
@@ -173,9 +173,9 @@ class AttendanceEventResource extends Resource
                     ->searchable()
                     ->preload()
                     ->native(false),
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->searchable()
                     ->preload()
                     ->native(false),
@@ -184,7 +184,7 @@ class AttendanceEventResource extends Resource
                     ->relationship('employer', 'full_name')
                     ->searchable()
                     ->preload()
-                    ->native(false)
+                    ->native(false),
             ])
             ->recordActions([
                 Actions\EditAction::make(),

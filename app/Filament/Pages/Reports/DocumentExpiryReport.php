@@ -22,9 +22,13 @@ class DocumentExpiryReport extends Page implements HasTable
     use InteractsWithTable;
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::ExclamationTriangle;
+
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
     protected static ?string $navigationLabel = 'Document Expiry';
+
     protected static ?int $navigationSort = 6;
+
     protected static ?string $title = 'Document Expiry Report';
 
     protected string $view = 'filament.pages.reports.report';
@@ -35,7 +39,7 @@ class DocumentExpiryReport extends Page implements HasTable
             ->query(
                 Document::query()
                     ->whereNotNull('expiry_date')
-                    ->with(['employer', 'employer.branch', 'employer.department'])
+                    ->with(['employer', 'employer.ministry', 'employer.department'])
             )
             ->columns([
                 TextColumn::make('employer.full_name')
@@ -43,9 +47,9 @@ class DocumentExpiryReport extends Page implements HasTable
                     ->formatStateUsing(fn ($record) => $record->employer?->getTranslation('full_name', 'en'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('employer.branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->employer?->branch?->getTranslation('name', 'en'))
+                TextColumn::make('employer.ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->employer?->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('employer.department.name')
                     ->label('Department')
@@ -58,7 +62,7 @@ class DocumentExpiryReport extends Page implements HasTable
                 TextColumn::make('file_path')
                     ->label('File')
                     ->formatStateUsing(fn ($state) => $state ? basename($state) : '—')
-                    ->url(fn ($record) => $record->file_path ? asset('storage/' . $record->file_path) : null)
+                    ->url(fn ($record) => $record->file_path ? asset('storage/'.$record->file_path) : null)
                     ->openUrlInNewTab()
                     ->icon(Heroicon::ArrowTopRightOnSquare)
                     ->color('primary'),
@@ -69,8 +73,11 @@ class DocumentExpiryReport extends Page implements HasTable
                 TextColumn::make('days_remaining')
                     ->label('Days Remaining')
                     ->getStateUsing(function ($record) {
-                        if (! $record->expiry_date) return '—';
+                        if (! $record->expiry_date) {
+                            return '—';
+                        }
                         $days = now()->startOfDay()->diffInDays($record->expiry_date, false);
+
                         return $days;
                     })
                     ->color(fn ($state) => match (true) {
@@ -114,9 +121,9 @@ class DocumentExpiryReport extends Page implements HasTable
                         'valid' => $query->where('expiry_date', '>', now()->addDays(30)),
                         default => $query,
                     }),
-                SelectFilter::make('branch')
-                    ->label('Branch')
-                    ->relationship('employer.branch', 'name')
+                SelectFilter::make('ministry')
+                    ->label('Ministry')
+                    ->relationship('employer.ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),

@@ -32,7 +32,7 @@ class LeaveDataSeeder extends Seeder
     private function seedAccruals($employers, $types): void
     {
         $accruing = ['Annual Leave', 'Sick Leave', 'Hourly Permission'];
-        $policies = LeavePolicy::all()->keyBy(fn (LeavePolicy $p) => $p->branch_id.':'.$p->leave_type_id);
+        $policies = LeavePolicy::all()->keyBy(fn (LeavePolicy $p) => $p->ministry_id.':'.$p->leave_type_id);
 
         $entries = [];
         $touched = [];
@@ -44,7 +44,7 @@ class LeaveDataSeeder extends Seeder
 
             foreach ($accruing as $name) {
                 $type = $types[$name] ?? null;
-                $policy = $type ? ($policies[$employer->branch_id.':'.$type->id] ?? null) : null;
+                $policy = $type ? ($policies[$employer->ministry_id.':'.$type->id] ?? null) : null;
 
                 if (! $policy || ! $policy->accrual_enabled) {
                     continue;
@@ -57,7 +57,7 @@ class LeaveDataSeeder extends Seeder
                 for ($month = $from->copy(); $month->lte(Carbon::today()); $month->addMonth()) {
                     $entries[] = [
                         'employer_id' => $employer->id,
-                        'branch_id' => $employer->branch_id,
+                        'ministry_id' => $employer->ministry_id,
                         'leave_type_id' => $type->id,
                         'leave_request_id' => null,
                         'entry_type' => 'ACCRUAL',
@@ -71,12 +71,12 @@ class LeaveDataSeeder extends Seeder
                     ];
                 }
 
-                $touched[] = [$employer->id, $employer->branch_id, $type->id];
+                $touched[] = [$employer->id, $employer->ministry_id, $type->id];
             }
 
             // Annual leave carried over from last year, for anyone who was already on staff.
             $annual = $types['Annual Leave'] ?? null;
-            $annualPolicy = $annual ? ($policies[$employer->branch_id.':'.$annual->id] ?? null) : null;
+            $annualPolicy = $annual ? ($policies[$employer->ministry_id.':'.$annual->id] ?? null) : null;
 
             if ($annual && $annualPolicy?->carryover_cap && $hire->lt($startOfYear)) {
                 $entries[] = $this->entry(
@@ -92,7 +92,7 @@ class LeaveDataSeeder extends Seeder
             // Types that are granted as a yearly entitlement instead of accruing.
             foreach (['Bereavement Leave', 'Marriage Leave', 'Maternity Leave'] as $name) {
                 $type = $types[$name] ?? null;
-                $policy = $type ? ($policies[$employer->branch_id.':'.$type->id] ?? null) : null;
+                $policy = $type ? ($policies[$employer->ministry_id.':'.$type->id] ?? null) : null;
 
                 if (! $type || ! $policy || ! $policy->annual_cap) {
                     continue;
@@ -114,7 +114,7 @@ class LeaveDataSeeder extends Seeder
                     'Annual entitlement granted',
                 );
 
-                $touched[] = [$employer->id, $employer->branch_id, $type->id];
+                $touched[] = [$employer->id, $employer->ministry_id, $type->id];
             }
         }
 
@@ -122,8 +122,8 @@ class LeaveDataSeeder extends Seeder
             DB::table('leave_ledger_entries')->insert($chunk);
         }
 
-        foreach ($touched as [$employerId, $branchId, $typeId]) {
-            $this->balances->refreshBalance($employerId, $branchId, $typeId);
+        foreach ($touched as [$employerId, $ministryId, $typeId]) {
+            $this->balances->refreshBalance($employerId, $ministryId, $typeId);
         }
     }
 
@@ -132,7 +132,7 @@ class LeaveDataSeeder extends Seeder
     {
         $hrUserId = User::where('email', 'hr@hrms.test')->value('id');
         $adminId = User::where('email', 'admin@hrms.test')->value('id');
-        $policies = LeavePolicy::all()->keyBy(fn (LeavePolicy $p) => $p->branch_id.':'.$p->leave_type_id);
+        $policies = LeavePolicy::all()->keyBy(fn (LeavePolicy $p) => $p->ministry_id.':'.$p->leave_type_id);
 
         // monthsBack of null means a date in the future.
         $templates = [
@@ -188,9 +188,9 @@ class LeaveDataSeeder extends Seeder
 
                 $request = LeaveRequest::create([
                     'employer_id' => $employer->id,
-                    'branch_id' => $employer->branch_id,
+                    'ministry_id' => $employer->ministry_id,
                     'leave_type_id' => $type->id,
-                    'policy_id' => $policies[$employer->branch_id.':'.$type->id]->id ?? null,
+                    'policy_id' => $policies[$employer->ministry_id.':'.$type->id]->id ?? null,
                     'start_at' => $startAt,
                     'end_at' => $endAt,
                     'duration_minutes' => $minutes,
@@ -211,7 +211,7 @@ class LeaveDataSeeder extends Seeder
     {
         return [
             'employer_id' => $employer->id,
-            'branch_id' => $employer->branch_id,
+            'ministry_id' => $employer->ministry_id,
             'leave_type_id' => $typeId,
             'leave_request_id' => null,
             'entry_type' => $entryType,

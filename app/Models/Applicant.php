@@ -90,7 +90,7 @@ class Applicant extends Model
     /**
      * Create an employee record from this applicant and file their resume as a CV document.
      *
-     * @param  array{email: string, phone_number_1: string, genre: string, date_of_birth: string, marital_status: string, hire_date: string, department_id?: int|null, position_id?: int|null, branch_id?: int|null, employment_status_id?: int|null}  $attributes
+     * @param  array{email: string, phone_number_1: string, genre: string, date_of_birth: string, marital_status: string, hire_date: string, department_id?: int|null, position_id?: int|null, ministry_id?: int|null, employment_status_id?: int|null}  $attributes
      */
     public function convertToEmployee(array $attributes): Employer
     {

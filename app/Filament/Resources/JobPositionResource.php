@@ -58,8 +58,8 @@ class JobPositionResource extends Resource
                                 Select::make('department_id')
                                     ->native(false)
                                     ->label('Department')
-                                    ->relationship('department', 'name')
-                                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->getTranslation('name', 'en'))
+                                    ->relationship('department', 'name', fn ($query) => $query->with('ministry'))
+                                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->getTranslation('name', 'en').' — '.$record->ministry?->getTranslation('name', 'en'))
                                     ->searchable()
                                     ->preload(),
                                 Select::make('position_id')

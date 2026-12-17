@@ -20,9 +20,13 @@ class ClockAttendance extends Page implements HasForms
     use InteractsWithForms;
 
     protected string $view = 'filament.employee.pages.clock-attendance';
+
     protected static BackedEnum|string|null $navigationIcon = Heroicon::Clock;
+
     protected static ?int $navigationSort = 1;
+
     protected static ?string $title = 'Clock Attendance';
+
     protected static ?string $navigationLabel = 'Clock In / Out';
 
     public ?array $data = [];
@@ -93,10 +97,10 @@ class ClockAttendance extends Page implements HasForms
 
         AttendanceEvent::create([
             'employer_id' => $employee->id,
-            'branch_id'   => $employee->branch_id,
-            'source'      => AttendanceEventSource::Mobile->value,
-            'event_type'  => $nextType->value,
-            'event_at'    => now(),
+            'ministry_id' => $employee->ministry_id,
+            'source' => AttendanceEventSource::Mobile->value,
+            'event_type' => $nextType->value,
+            'event_at' => now(),
             'selfie_path' => $data['selfie'] ?? null,
         ]);
 
@@ -104,7 +108,7 @@ class ClockAttendance extends Page implements HasForms
 
         Notification::make()
             ->title($nextType === AttendanceEventType::In ? 'Clocked In' : 'Clocked Out')
-            ->body('Attendance recorded at ' . now()->format('h:i A'))
+            ->body('Attendance recorded at '.now()->format('h:i A'))
             ->success()
             ->send();
     }

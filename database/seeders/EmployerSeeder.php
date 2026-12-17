@@ -2,10 +2,10 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Employer;
 use App\Models\EmploymentStatus;
+use App\Models\Ministry;
 use App\Models\Position;
 use App\Models\SalaryStructure;
 use App\Models\Shift;
@@ -22,7 +22,7 @@ class EmployerSeeder extends Seeder
     private array $positions = [];
 
     /** @var array<string, int> */
-    private array $branches = [];
+    private array $ministries = [];
 
     /** @var array<string, int> */
     private array $statuses = [];
@@ -52,16 +52,17 @@ class EmployerSeeder extends Seeder
 
     private function buildLookups(): void
     {
-        foreach (Department::all() as $row) {
-            $this->departments[$row->getTranslation('name', 'en')] = $row->id;
+        // Departments belong to a ministry, so the same name can exist under several ministries.
+        foreach (Department::with('ministry')->get() as $row) {
+            $this->departments[$row->ministry->getTranslation('name', 'en').'|'.$row->getTranslation('name', 'en')] = $row->id;
         }
 
         foreach (Position::all() as $row) {
             $this->positions[$row->getTranslation('name', 'en')] = $row->id;
         }
 
-        foreach (Branch::all() as $row) {
-            $this->branches[$row->getTranslation('name', 'en')] = $row->id;
+        foreach (Ministry::all() as $row) {
+            $this->ministries[$row->getTranslation('name', 'en')] = $row->id;
         }
 
         foreach (EmploymentStatus::all() as $row) {
@@ -93,9 +94,9 @@ class EmployerSeeder extends Seeder
                 'phone' => $person['contact_phone'],
                 'relation' => $person['contact_relation'],
             ]],
-            'department_id' => $this->departments[$person['department']],
+            'department_id' => $this->departments[$person['ministry'].'|'.$person['department']],
             'position_id' => $this->positions[$person['position']],
-            'branch_id' => $this->branches[$person['branch']],
+            'ministry_id' => $this->ministries[$person['ministry']],
             'hire_date' => $hireDate,
             'probation_period_start_date' => $hireDate,
             'probation_period_end_date' => $hireDate->copy()->addMonths(3),
@@ -114,8 +115,8 @@ class EmployerSeeder extends Seeder
             'effective_to' => null,
         ]);
 
-        // Shift assignment for the employee's own branch.
-        $shift = Shift::where('branch_id', $employer->branch_id)
+        // Shift assignment for the employee's own ministry.
+        $shift = Shift::where('ministry_id', $employer->ministry_id)
             ->where('code', $person['shift'] ?? 'MORNING')
             ->first();
 
@@ -215,7 +216,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'aram.kamal@hrms.test', 'phone' => '+9647501000001',
                 'dob' => '1979-04-12', 'marital' => 'married',
                 'contact_name' => 'Shukria Kamal', 'contact_phone' => '7701000001', 'contact_relation' => 'spouse',
-                'department' => 'Operations', 'position' => 'General Manager', 'branch' => 'Erbil Head Office',
+                'department' => 'Administration', 'position' => 'General Manager', 'ministry' => 'Governor\'s Office',
                 'hired' => '2019-01-15', 'status' => 'active', 'structure' => 'Management (USD)', 'salary' => 4500,
                 'shift' => 'MORNING', 'manager' => null,
             ],
@@ -224,7 +225,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'shirin.osman@hrms.test', 'phone' => '+9647501000002',
                 'dob' => '1985-09-03', 'marital' => 'married',
                 'contact_name' => 'Osman Salih', 'contact_phone' => '7701000002', 'contact_relation' => 'spouse',
-                'department' => 'Human Resources', 'position' => 'HR Manager', 'branch' => 'Erbil Head Office',
+                'department' => 'Human Resources', 'position' => 'HR Manager', 'ministry' => 'Governor\'s Office',
                 'hired' => '2019-06-01', 'status' => 'active', 'structure' => 'Management (USD)', 'salary' => 2600,
                 'shift' => 'MORNING', 'manager' => 1,
             ],
@@ -233,7 +234,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'karwan.ahmed@hrms.test', 'phone' => '+9647501000003',
                 'dob' => '1982-02-20', 'marital' => 'married',
                 'contact_name' => 'Nasrin Ahmed', 'contact_phone' => '7701000003', 'contact_relation' => 'spouse',
-                'department' => 'Finance & Accounting', 'position' => 'Chief Accountant', 'branch' => 'Erbil Head Office',
+                'department' => 'Finance & Accounting', 'position' => 'Chief Accountant', 'ministry' => 'Governor\'s Office',
                 'hired' => '2019-03-10', 'status' => 'active', 'structure' => 'Management (USD)', 'salary' => 2800,
                 'shift' => 'MORNING', 'manager' => 1,
             ],
@@ -242,7 +243,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'zana.tofiq@hrms.test', 'phone' => '+9647501000004',
                 'dob' => '1988-11-07', 'marital' => 'married',
                 'contact_name' => 'Roj Tofiq', 'contact_phone' => '7701000004', 'contact_relation' => 'sibling',
-                'department' => 'Information Technology', 'position' => 'IT Manager', 'branch' => 'Erbil Head Office',
+                'department' => 'Information Technology', 'position' => 'IT Manager', 'ministry' => 'Governor\'s Office',
                 'hired' => '2020-02-01', 'status' => 'active', 'structure' => 'Management (USD)', 'salary' => 3000,
                 'shift' => 'MORNING', 'manager' => 1,
             ],
@@ -251,7 +252,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'mustafa.kadhimi@hrms.test', 'phone' => '+9647801000005',
                 'dob' => '1981-07-19', 'marital' => 'married',
                 'contact_name' => 'Rana Al-Kadhimi', 'contact_phone' => '7801000005', 'contact_relation' => 'spouse',
-                'department' => 'Operations', 'position' => 'Operations Manager', 'branch' => 'Baghdad Branch',
+                'department' => 'Administration', 'position' => 'Operations Manager', 'ministry' => 'Ministry of Finance',
                 'hired' => '2020-05-17', 'status' => 'active', 'structure' => 'Management (USD)', 'salary' => 2700,
                 'shift' => 'MORNING', 'manager' => 1,
             ],
@@ -260,7 +261,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'nazdar.yousif@hrms.test', 'phone' => '+9647501000006',
                 'dob' => '1991-03-25', 'marital' => 'single',
                 'contact_name' => 'Yousif Hama', 'contact_phone' => '7701000006', 'contact_relation' => 'parent',
-                'department' => 'Sales & Marketing', 'position' => 'Marketing Specialist', 'branch' => 'Erbil Head Office',
+                'department' => 'Public Relations & Media', 'position' => 'Marketing Specialist', 'ministry' => 'Governor\'s Office',
                 'hired' => '2021-04-04', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1500,
                 'shift' => 'MORNING', 'manager' => 1,
             ],
@@ -269,7 +270,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'bahoz.rashid@hrms.test', 'phone' => '+9647501000007',
                 'dob' => '1986-12-01', 'marital' => 'married',
                 'contact_name' => 'Gulala Rashid', 'contact_phone' => '7701000007', 'contact_relation' => 'spouse',
-                'department' => 'Logistics & Warehouse', 'position' => 'Warehouse Supervisor', 'branch' => 'Duhok Branch',
+                'department' => 'Procurement & Logistics', 'position' => 'Warehouse Supervisor', 'ministry' => 'Ministry of Education',
                 'hired' => '2020-09-13', 'status' => 'active', 'structure' => 'Field Staff (IQD)', 'salary' => 1400000,
                 'shift' => 'AFTERNOON', 'manager' => 1,
             ],
@@ -278,7 +279,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'berivan.latif@hrms.test', 'phone' => '+9647501000008',
                 'dob' => '1987-05-30', 'marital' => 'divorced',
                 'contact_name' => 'Latif Kareem', 'contact_phone' => '7701000008', 'contact_relation' => 'parent',
-                'department' => 'Legal Affairs', 'position' => 'Legal Advisor', 'branch' => 'Erbil Head Office',
+                'department' => 'Legal Affairs', 'position' => 'Legal Advisor', 'ministry' => 'Governor\'s Office',
                 'hired' => '2021-01-11', 'status' => 'active', 'structure' => 'Management (USD)', 'salary' => 2200,
                 'shift' => 'MORNING', 'manager' => 1,
             ],
@@ -287,7 +288,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'layla.hussein@hrms.test', 'phone' => '+9647701000009',
                 'dob' => '1992-08-14', 'marital' => 'married',
                 'contact_name' => 'Hussein Ali', 'contact_phone' => '7711000009', 'contact_relation' => 'spouse',
-                'department' => 'Customer Support', 'position' => 'Customer Support Agent', 'branch' => 'Sulaymaniyah Branch',
+                'department' => 'Citizen Services', 'position' => 'Customer Support Agent', 'ministry' => 'Ministry of Health',
                 'hired' => '2021-08-22', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1100,
                 'shift' => 'MORNING', 'manager' => 1,
             ],
@@ -296,7 +297,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'lana.bakhtiar@hrms.test', 'phone' => '+9647501000010',
                 'dob' => '1994-10-09', 'marital' => 'single',
                 'contact_name' => 'Bakhtiar Sabir', 'contact_phone' => '7701000010', 'contact_relation' => 'parent',
-                'department' => 'Human Resources', 'position' => 'HR Officer', 'branch' => 'Erbil Head Office',
+                'department' => 'Human Resources', 'position' => 'HR Officer', 'ministry' => 'Governor\'s Office',
                 'hired' => '2022-02-14', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1200,
                 'shift' => 'MORNING', 'manager' => 2,
             ],
@@ -305,7 +306,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'huda.jassim@hrms.test', 'phone' => '+9647801000011',
                 'dob' => '1993-06-18', 'marital' => 'married',
                 'contact_name' => 'Jassim Hamid', 'contact_phone' => '7801000011', 'contact_relation' => 'parent',
-                'department' => 'Human Resources', 'position' => 'HR Officer', 'branch' => 'Baghdad Branch',
+                'department' => 'Human Resources', 'position' => 'HR Officer', 'ministry' => 'Ministry of Finance',
                 'hired' => '2022-07-03', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1150,
                 'shift' => 'MORNING', 'manager' => 2,
             ],
@@ -314,7 +315,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'hemin.salih@hrms.test', 'phone' => '+9647501000012',
                 'dob' => '1990-01-27', 'marital' => 'married',
                 'contact_name' => 'Awat Salih', 'contact_phone' => '7701000012', 'contact_relation' => 'sibling',
-                'department' => 'Finance & Accounting', 'position' => 'Accountant', 'branch' => 'Erbil Head Office',
+                'department' => 'Finance & Accounting', 'position' => 'Accountant', 'ministry' => 'Governor\'s Office',
                 'hired' => '2022-03-01', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1400,
                 'shift' => 'MORNING', 'manager' => 3,
             ],
@@ -323,7 +324,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'sara.obaidi@hrms.test', 'phone' => '+9647801000013',
                 'dob' => '1995-04-05', 'marital' => 'single',
                 'contact_name' => 'Ibrahim Al-Obaidi', 'contact_phone' => '7801000013', 'contact_relation' => 'parent',
-                'department' => 'Finance & Accounting', 'position' => 'Accountant', 'branch' => 'Baghdad Branch',
+                'department' => 'Finance & Accounting', 'position' => 'Accountant', 'ministry' => 'Ministry of Finance',
                 'hired' => '2023-01-09', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1350,
                 'shift' => 'MORNING', 'manager' => 3,
             ],
@@ -332,7 +333,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'rezan.jalal@hrms.test', 'phone' => '+9647701000014',
                 'dob' => '1996-11-21', 'marital' => 'single',
                 'contact_name' => 'Jalal Muhammed', 'contact_phone' => '7711000014', 'contact_relation' => 'parent',
-                'department' => 'Finance & Accounting', 'position' => 'Accountant', 'branch' => 'Sulaymaniyah Branch',
+                'department' => 'Finance & Accounting', 'position' => 'Accountant', 'ministry' => 'Ministry of Health',
                 'hired' => '2023-05-15', 'status' => 'suspended', 'structure' => 'Standard Staff (USD)', 'salary' => 1300,
                 'shift' => 'MORNING', 'manager' => 3,
             ],
@@ -341,7 +342,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'dilan.hiwa@hrms.test', 'phone' => '+9647501000015',
                 'dob' => '1993-07-30', 'marital' => 'single',
                 'contact_name' => 'Hiwa Nabi', 'contact_phone' => '7701000015', 'contact_relation' => 'parent',
-                'department' => 'Information Technology', 'position' => 'Software Engineer', 'branch' => 'Erbil Head Office',
+                'department' => 'Information Technology', 'position' => 'Software Engineer', 'ministry' => 'Governor\'s Office',
                 'hired' => '2022-09-05', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 2000,
                 'shift' => 'MORNING', 'manager' => 4,
             ],
@@ -350,7 +351,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'rebin.qadir@hrms.test', 'phone' => '+9647701000016',
                 'dob' => '1994-02-11', 'marital' => 'married',
                 'contact_name' => 'Shanaz Qadir', 'contact_phone' => '7711000016', 'contact_relation' => 'spouse',
-                'department' => 'Information Technology', 'position' => 'Software Engineer', 'branch' => 'Sulaymaniyah Branch',
+                'department' => 'Information Technology', 'position' => 'Software Engineer', 'ministry' => 'Ministry of Health',
                 'hired' => '2023-02-20', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1900,
                 'shift' => 'MORNING', 'manager' => 4,
             ],
@@ -359,7 +360,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'ali.rubaie@hrms.test', 'phone' => '+9647801000017',
                 'dob' => '1989-09-16', 'marital' => 'married',
                 'contact_name' => 'Suad Al-Rubaie', 'contact_phone' => '7801000017', 'contact_relation' => 'spouse',
-                'department' => 'Information Technology', 'position' => 'Network Administrator', 'branch' => 'Baghdad Branch',
+                'department' => 'Information Technology', 'position' => 'Network Administrator', 'ministry' => 'Ministry of Finance',
                 'hired' => '2021-11-28', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1700,
                 'shift' => 'MORNING', 'manager' => 4,
             ],
@@ -368,7 +369,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'sipan.barzani@hrms.test', 'phone' => '+9647501000018',
                 'dob' => '1999-05-08', 'marital' => 'single',
                 'contact_name' => 'Kamaran Barzani', 'contact_phone' => '7701000018', 'contact_relation' => 'sibling',
-                'department' => 'Information Technology', 'position' => 'Software Engineer', 'branch' => 'Erbil Head Office',
+                'department' => 'Information Technology', 'position' => 'Software Engineer', 'ministry' => 'Governor\'s Office',
                 'hired' => '2026-08-16', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1600,
                 'shift' => 'MORNING', 'manager' => 4,
             ],
@@ -377,7 +378,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'yaser.mahmoud@hrms.test', 'phone' => '+9647801000019',
                 'dob' => '1984-03-02', 'marital' => 'married',
                 'contact_name' => 'Amal Mahmoud', 'contact_phone' => '7801000019', 'contact_relation' => 'spouse',
-                'department' => 'Operations', 'position' => 'Driver', 'branch' => 'Baghdad Branch',
+                'department' => 'Administration', 'position' => 'Driver', 'ministry' => 'Ministry of Finance',
                 'hired' => '2021-06-06', 'status' => 'active', 'structure' => 'Field Staff (IQD)', 'salary' => 900000,
                 'shift' => 'AFTERNOON', 'manager' => 5,
             ],
@@ -386,7 +387,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'hassan.basri@hrms.test', 'phone' => '+9647711000020',
                 'dob' => '1983-10-23', 'marital' => 'married',
                 'contact_name' => 'Widad Al-Basri', 'contact_phone' => '7711000020', 'contact_relation' => 'spouse',
-                'department' => 'Operations', 'position' => 'Driver', 'branch' => 'Sulaymaniyah Branch',
+                'department' => 'Administration', 'position' => 'Driver', 'ministry' => 'Ministry of Health',
                 'hired' => '2024-01-08', 'status' => 'active', 'structure' => 'Field Staff (IQD)', 'salary' => 850000,
                 'shift' => 'AFTERNOON', 'manager' => 5, 'contract_expiry' => '2026-12-31',
             ],
@@ -395,7 +396,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'ahmed.jabouri@hrms.test', 'phone' => '+9647801000021',
                 'dob' => '1990-12-12', 'marital' => 'married',
                 'contact_name' => 'Israa Al-Jabouri', 'contact_phone' => '7801000021', 'contact_relation' => 'spouse',
-                'department' => 'Sales & Marketing', 'position' => 'Sales Representative', 'branch' => 'Baghdad Branch',
+                'department' => 'Public Relations & Media', 'position' => 'Sales Representative', 'ministry' => 'Ministry of Finance',
                 'hired' => '2022-11-14', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1250,
                 'shift' => 'MORNING', 'manager' => 6,
             ],
@@ -404,7 +405,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'fatima.hashimi@hrms.test', 'phone' => '+9647501000022',
                 'dob' => '1997-01-19', 'marital' => 'single',
                 'contact_name' => 'Hashim Abbas', 'contact_phone' => '7701000022', 'contact_relation' => 'parent',
-                'department' => 'Sales & Marketing', 'position' => 'Sales Representative', 'branch' => 'Erbil Head Office',
+                'department' => 'Public Relations & Media', 'position' => 'Sales Representative', 'ministry' => 'Governor\'s Office',
                 'hired' => '2023-09-18', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1200,
                 'shift' => 'MORNING', 'manager' => 6,
             ],
@@ -413,7 +414,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'havin.mustafa@hrms.test', 'phone' => '+9647501000023',
                 'dob' => '1998-04-27', 'marital' => 'single',
                 'contact_name' => 'Mustafa Amin', 'contact_phone' => '7701000023', 'contact_relation' => 'parent',
-                'department' => 'Sales & Marketing', 'position' => 'Sales Representative', 'branch' => 'Duhok Branch',
+                'department' => 'Public Relations & Media', 'position' => 'Sales Representative', 'ministry' => 'Ministry of Education',
                 'hired' => '2024-03-04', 'status' => 'terminated', 'structure' => 'Standard Staff (USD)', 'salary' => 1150,
                 'shift' => 'MORNING', 'manager' => 6,
             ],
@@ -422,7 +423,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'omar.abdullah@hrms.test', 'phone' => '+9647801000024',
                 'dob' => '1987-08-08', 'marital' => 'married',
                 'contact_name' => 'Hanan Abdullah', 'contact_phone' => '7801000024', 'contact_relation' => 'spouse',
-                'department' => 'Logistics & Warehouse', 'position' => 'Warehouse Supervisor', 'branch' => 'Baghdad Branch',
+                'department' => 'Procurement & Logistics', 'position' => 'Warehouse Supervisor', 'ministry' => 'Ministry of Finance',
                 'hired' => '2022-05-23', 'status' => 'active', 'structure' => 'Field Staff (IQD)', 'salary' => 1200000,
                 'shift' => 'AFTERNOON', 'manager' => 7,
             ],
@@ -431,7 +432,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'chinar.sabir@hrms.test', 'phone' => '+9647501000025',
                 'dob' => '1996-02-29', 'marital' => 'single',
                 'contact_name' => 'Sabir Hama', 'contact_phone' => '7701000025', 'contact_relation' => 'parent',
-                'department' => 'Customer Support', 'position' => 'Customer Support Agent', 'branch' => 'Erbil Head Office',
+                'department' => 'Citizen Services', 'position' => 'Customer Support Agent', 'ministry' => 'Governor\'s Office',
                 'hired' => '2023-10-02', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1000,
                 'shift' => 'MORNING', 'manager' => 9,
             ],
@@ -440,7 +441,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'noor.saadi@hrms.test', 'phone' => '+9647801000026',
                 'dob' => '1995-07-07', 'marital' => 'married',
                 'contact_name' => 'Saad Kadhim', 'contact_phone' => '7801000026', 'contact_relation' => 'spouse',
-                'department' => 'Customer Support', 'position' => 'Customer Support Agent', 'branch' => 'Baghdad Branch',
+                'department' => 'Citizen Services', 'position' => 'Customer Support Agent', 'ministry' => 'Ministry of Finance',
                 'hired' => '2023-04-17', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1050,
                 'shift' => 'NIGHT', 'manager' => 9,
             ],
@@ -449,7 +450,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'zainab.ani@hrms.test', 'phone' => '+9647711000027',
                 'dob' => '2002-03-14', 'marital' => 'single',
                 'contact_name' => 'Ani Faleh', 'contact_phone' => '7711000027', 'contact_relation' => 'parent',
-                'department' => 'Customer Support', 'position' => 'Customer Support Agent', 'branch' => 'Sulaymaniyah Branch',
+                'department' => 'Citizen Services', 'position' => 'Customer Support Agent', 'ministry' => 'Ministry of Health',
                 'hired' => '2026-07-01', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 600,
                 'shift' => 'NIGHT', 'manager' => 9,
             ],
@@ -458,7 +459,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'female', 'email' => 'mariam.abdulrahman@hrms.test', 'phone' => '+9647801000028',
                 'dob' => '1991-11-11', 'marital' => 'married',
                 'contact_name' => 'Abdulrahman Nouri', 'contact_phone' => '7801000028', 'contact_relation' => 'parent',
-                'department' => 'Legal Affairs', 'position' => 'Legal Advisor', 'branch' => 'Baghdad Branch',
+                'department' => 'Legal Affairs', 'position' => 'Legal Advisor', 'ministry' => 'Ministry of Finance',
                 'hired' => '2024-06-10', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1800,
                 'shift' => 'MORNING', 'manager' => 8, 'contract_expiry' => '2027-06-09',
             ],
@@ -467,7 +468,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'kareem.zaidi@hrms.test', 'phone' => '+9647501000029',
                 'dob' => '1985-06-21', 'marital' => 'married',
                 'contact_name' => 'Ruqaya Al-Zaidi', 'contact_phone' => '7701000029', 'contact_relation' => 'spouse',
-                'department' => 'Logistics & Warehouse', 'position' => 'Driver', 'branch' => 'Duhok Branch',
+                'department' => 'Procurement & Logistics', 'position' => 'Driver', 'ministry' => 'Ministry of Education',
                 'hired' => '2023-08-07', 'status' => 'resigned', 'structure' => 'Field Staff (IQD)', 'salary' => 800000,
                 'shift' => 'AFTERNOON', 'manager' => 7,
             ],
@@ -476,7 +477,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'tariq.douri@hrms.test', 'phone' => '+9647801000030',
                 'dob' => '1992-09-09', 'marital' => 'single',
                 'contact_name' => 'Douri Salman', 'contact_phone' => '7801000030', 'contact_relation' => 'parent',
-                'department' => 'Sales & Marketing', 'position' => 'Marketing Specialist', 'branch' => 'Baghdad Branch',
+                'department' => 'Public Relations & Media', 'position' => 'Marketing Specialist', 'ministry' => 'Ministry of Finance',
                 'hired' => '2024-10-20', 'status' => 'active', 'structure' => 'Standard Staff (USD)', 'salary' => 1400,
                 'shift' => 'MORNING', 'manager' => 6,
             ],
@@ -486,7 +487,7 @@ class EmployerSeeder extends Seeder
                 'gender' => 'male', 'email' => 'alan.sarkawt@hrms.test', 'phone' => '+9647501000031',
                 'dob' => '2000-02-17', 'marital' => 'single',
                 'contact_name' => 'Sarkawt Aziz', 'contact_phone' => '7701000031', 'contact_relation' => 'parent',
-                'department' => 'Information Technology', 'position' => 'Software Engineer', 'branch' => 'Erbil Head Office',
+                'department' => 'Information Technology', 'position' => 'Software Engineer', 'ministry' => 'Governor\'s Office',
                 'hired' => '2026-11-01', 'status' => 'future_hired', 'structure' => 'Standard Staff (USD)', 'salary' => 1750,
                 'shift' => 'MORNING', 'manager' => 4,
             ],

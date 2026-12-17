@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\EmploymentActionService;
+use Illuminate\Console\Command;
+
+class ProcessEmploymentActions extends Command
+{
+    protected $signature = 'employment-actions:process';
+
+    protected $description = 'Apply approved employment actions that start today and end acting appointments and suspensions that have finished';
+
+    public function handle(EmploymentActionService $service): int
+    {
+        $result = $service->processDue();
+
+        $this->info("Applied {$result['applied']} and ended {$result['reverted']} employment actions.");
+
+        return self::SUCCESS;
+    }
+}

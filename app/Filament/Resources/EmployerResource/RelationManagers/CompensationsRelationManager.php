@@ -2,16 +2,18 @@
 
 namespace App\Filament\Resources\EmployerResource\RelationManagers;
 
+use App\Enums\EmploymentActionType;
+use App\Filament\Resources\EmploymentActionResource;
 use App\Models\EmployerCompensation;
 use BackedEnum;
+use Carbon\Carbon;
+use Filament\Actions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
-use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -79,14 +81,21 @@ class CompensationsRelationManager extends RelationManager
                     ->date()
                     ->sortable(),
                 TextColumn::make('effective_to')
-                    ->formatStateUsing(fn ($state) => $state ? \Carbon\Carbon::parse($state)->toFormattedDateString() : 'Current')
+                    ->formatStateUsing(fn ($state) => $state ? Carbon::parse($state)->toFormattedDateString() : 'Current')
                     ->badge()
                     ->color(fn ($record) => $record->effective_to === null ? 'success' : 'gray')
                     ->sortable(),
             ])
             ->defaultSort('effective_from', 'desc')
             ->headerActions([
+                ...array_map(
+                    fn (EmploymentActionType $type): Actions\Action => EmploymentActionResource::requestAction($type),
+                    EmploymentActionType::cases(),
+                ),
                 Actions\CreateAction::make()
+                    ->label('Manual entry')
+                    ->color('gray')
+                    ->icon(Heroicon::PencilSquare)
                     ->after(function ($record) {
                         EmployerCompensation::where('employer_id', $record->employer_id)
                             ->where('id', '!=', $record->id)

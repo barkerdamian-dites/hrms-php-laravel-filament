@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Models\Holiday;
-use Filament\Actions\BulkActionGroup;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -17,14 +16,14 @@ class HolidaysWidget extends TableWidget
         return $table
             ->query(fn (): Builder => Holiday::query())
             ->columns([
-                TextColumn::make('branch.name')
+                TextColumn::make('ministry.name')
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('date')
                     ->date()
                     ->sortable(),
                 IconColumn::make('is_working_day_override')
-                    ->boolean()
+                    ->boolean(),
             ])
             ->paginated(false);
     }

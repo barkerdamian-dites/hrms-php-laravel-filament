@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
 use App\Models\Holiday;
+use App\Models\Ministry;
 use Database\Seeders\Support\Demo;
 use Illuminate\Database\Seeder;
 
@@ -35,10 +35,10 @@ class HolidaySeeder extends Seeder
             ['date' => '2027-01-01', 'name' => Demo::t("New Year's Day", 'سەری ساڵی نوێ', 'رأس السنة الميلادية')],
         ];
 
-        foreach (Branch::all() as $branch) {
+        foreach (Ministry::all() as $ministry) {
             foreach ($holidays as $holiday) {
                 Holiday::create([
-                    'branch_id' => $branch->id,
+                    'ministry_id' => $ministry->id,
                     'date' => $holiday['date'],
                     'name' => $holiday['name'],
                     'is_working_day_override' => false,
@@ -47,7 +47,7 @@ class HolidaySeeder extends Seeder
 
             // One Friday turned into a working day, to show the override flag in use.
             Holiday::create([
-                'branch_id' => $branch->id,
+                'ministry_id' => $ministry->id,
                 'date' => '2026-11-06',
                 'name' => Demo::t('Annual Stock Count (working day)', 'ژماردنی ساڵانەی کۆگا (ڕۆژی کار)', 'الجرد السنوي (يوم عمل)'),
                 'is_working_day_override' => true,

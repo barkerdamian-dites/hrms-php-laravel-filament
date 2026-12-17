@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\EmploymentActionStatus;
+use App\Enums\EmploymentActionType;
 use App\Enums\Gender;
 use App\Enums\MaritalStatus;
 use App\Models\Concerns\HasActivityLogging;
@@ -44,7 +46,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'department_id',
         'position_id',
         'manager_id',
-        'branch_id',
+        'ministry_id',
         'hire_date',
         'probation_period_start_date',
         'probation_period_end_date',
@@ -82,9 +84,9 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         return $this->belongsTo(Employer::class, 'manager_id', 'id');
     }
 
-    public function branch()
+    public function ministry()
     {
-        return $this->belongsTo(Branch::class);
+        return $this->belongsTo(Ministry::class);
     }
 
     public function subordinates()
@@ -100,6 +102,19 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     public function compensations()
     {
         return $this->hasMany(EmployerCompensation::class);
+    }
+
+    public function employmentActions()
+    {
+        return $this->hasMany(EmploymentAction::class);
+    }
+
+    /** The acting appointment currently in effect, if any. */
+    public function activeActing()
+    {
+        return $this->hasOne(EmploymentAction::class)
+            ->where('type', EmploymentActionType::Acting)
+            ->where('status', EmploymentActionStatus::InEffect);
     }
 
     public function leaveRequests()

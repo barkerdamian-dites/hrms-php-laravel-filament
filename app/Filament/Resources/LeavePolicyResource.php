@@ -5,10 +5,11 @@ namespace App\Filament\Resources;
 use App\Enums\LeaveAccrualStartRule;
 use App\Enums\LeaveAccrualUnit;
 use App\Filament\Resources\LeavePolicyResource\Pages;
-use App\Models\Branch;
 use App\Models\LeavePolicy;
 use App\Models\LeaveType;
+use App\Models\Ministry;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -16,7 +17,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -40,11 +40,11 @@ class LeavePolicyResource extends Resource
                 Section::make('Policy Assignment')
                     ->compact()
                     ->schema([
-                        Select::make('branch_id')
+                        Select::make('ministry_id')
                             ->native(false)
-                            ->label('Branch')
-                            ->relationship('branch', 'name')
-                            ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                            ->label('Ministry')
+                            ->relationship('ministry', 'name')
+                            ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                             ->required()
                             ->searchable()
                             ->preload(),
@@ -164,8 +164,8 @@ class LeavePolicyResource extends Resource
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('leaveType.name')
                     ->formatStateUsing(fn ($record) => $record->leaveType?->getTranslation('name', 'en'))
@@ -193,9 +193,9 @@ class LeavePolicyResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),

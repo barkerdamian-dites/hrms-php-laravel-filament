@@ -7,19 +7,20 @@ use App\Enums\LeaveAccrualUnit;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Illuminate\Database\Eloquent\Model;
+use Spatie\Activitylog\Support\LogOptions;
 
-class LeavePolicy extends Model {
-
+class LeavePolicy extends Model
+{
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
 
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('leave');
     }
-    
+
     protected $fillable = [
-        'branch_id',
+        'ministry_id',
         'leave_type_id',
         'accrual_enabled',
         'accrual_rate',
@@ -53,20 +54,23 @@ class LeavePolicy extends Model {
         'accrual_start_rule' => LeaveAccrualStartRule::class,
     ];
 
-    public function branch() {
-        return $this->belongsTo(Branch::class);
+    public function ministry()
+    {
+        return $this->belongsTo(Ministry::class);
     }
 
-    public function leaveType() {
+    public function leaveType()
+    {
         return $this->belongsTo(LeaveType::class);
     }
 
-    public function accuralUnits() {
+    public function accuralUnits()
+    {
         return LeaveAccrualUnit::labels();
     }
 
-    public function accuralStartRules() {
+    public function accuralStartRules()
+    {
         return LeaveAccrualStartRule::labels();
     }
-    
 }

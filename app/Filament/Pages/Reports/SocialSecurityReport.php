@@ -22,9 +22,13 @@ class SocialSecurityReport extends Page implements HasTable
     use InteractsWithTable;
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::ShieldCheck;
+
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
     protected static ?string $navigationLabel = 'Social Security';
+
     protected static ?int $navigationSort = 5;
+
     protected static ?string $title = 'Social Security Contribution Report';
 
     protected string $view = 'filament.pages.reports.report';
@@ -37,7 +41,7 @@ class SocialSecurityReport extends Page implements HasTable
                     ->whereHas('compensations', fn (Builder $q) => $q->whereNull('effective_to'))
                     ->with([
                         'department',
-                        'branch',
+                        'ministry',
                         'compensations' => fn ($q) => $q->whereNull('effective_to'),
                     ])
             )
@@ -54,9 +58,9 @@ class SocialSecurityReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('basic_salary')
                     ->label('Basic Salary')
@@ -96,9 +100,9 @@ class SocialSecurityReport extends Page implements HasTable
                     ->badge(),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),
@@ -114,7 +118,7 @@ class SocialSecurityReport extends Page implements HasTable
 
     private function getRule(Employer $employer): ?SocialSecurityRule
     {
-        return SocialSecurityRule::where('branch_id', $employer->branch_id)
+        return SocialSecurityRule::where('ministry_id', $employer->ministry_id)
             ->whereNull('effective_to')
             ->first();
     }
@@ -122,7 +126,9 @@ class SocialSecurityReport extends Page implements HasTable
     private function getSSBase(Employer $employer): float
     {
         $compensation = $employer->compensations->first();
-        if (! $compensation) return 0;
+        if (! $compensation) {
+            return 0;
+        }
 
         return (float) $compensation->basic_salary;
     }
@@ -130,7 +136,9 @@ class SocialSecurityReport extends Page implements HasTable
     private function calculateContribution(Employer $employer, string $side): float
     {
         $rule = $this->getRule($employer);
-        if (! $rule) return 0;
+        if (! $rule) {
+            return 0;
+        }
 
         $base = $this->getSSBase($employer);
         $percent = $side === 'employee' ? (float) $rule->employee_percent : (float) $rule->employer_percent;

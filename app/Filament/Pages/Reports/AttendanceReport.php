@@ -25,9 +25,13 @@ class AttendanceReport extends Page implements HasTable
     use InteractsWithTable;
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::ClipboardDocumentCheck;
+
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
     protected static ?string $navigationLabel = 'Attendance';
+
     protected static ?int $navigationSort = 2;
+
     protected static ?string $title = 'Monthly Attendance Report';
 
     protected string $view = 'filament.pages.reports.report';
@@ -36,18 +40,19 @@ class AttendanceReport extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        $month     = $this->selectedMonth();
-        $shiftId   = $this->tableFilters['shift_id']['value'] ?? null;
+        $month = $this->selectedMonth();
+        $shiftId = $this->tableFilters['shift_id']['value'] ?? null;
         $shiftName = $shiftId
             ? (Shift::find($shiftId)?->getTranslation('name', 'en') ?? 'Unknown shift')
             : 'All shifts';
 
-        return $shiftName . ' • ' . $month->format('F Y') . ' (' . $month->daysInMonth . ' days)';
+        return $shiftName.' • '.$month->format('F Y').' ('.$month->daysInMonth.' days)';
     }
 
     private function selectedMonth(): Carbon
     {
         $value = $this->tableFilters['month']['value'] ?? now()->format('Y-m');
+
         return Carbon::createFromFormat('Y-m', $value)->startOfMonth();
     }
 
@@ -58,6 +63,7 @@ class AttendanceReport extends Page implements HasTable
             $m = now()->startOfMonth()->subMonths($i);
             $options[$m->format('Y-m')] = $m->format('F Y');
         }
+
         return $options;
     }
 
@@ -71,16 +77,16 @@ class AttendanceReport extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(Employer::query()->with(['department', 'branch']))
+            ->query(Employer::query()->with(['department', 'ministry']))
             ->columns([
                 TextColumn::make('full_name')
                     ->label('Employee')
                     ->formatStateUsing(fn ($record) => $record->getTranslation('full_name', 'en'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('working_days')
                     ->label('Working Days')
@@ -151,8 +157,8 @@ class AttendanceReport extends Page implements HasTable
     private function computeMetrics(Employer $employer): array
     {
         $month = $this->selectedMonth();
-        $from  = $month->copy()->startOfMonth();
-        $to    = $month->copy()->endOfMonth();
+        $from = $month->copy()->startOfMonth();
+        $to = $month->copy()->endOfMonth();
 
         // Stop counting at today — future days can't be "absent"
         $countUntil = $to->isFuture() ? now()->startOfDay() : $to->copy()->endOfDay();
@@ -170,7 +176,7 @@ class AttendanceReport extends Page implements HasTable
         // Working days of the week from shift (default: all 7 if no shift configured)
         $workingDow = $shift?->days_of_week ?: [1, 2, 3, 4, 5, 6, 7];
 
-        $holidays = Holiday::where('branch_id', $employer->branch_id)
+        $holidays = Holiday::where('ministry_id', $employer->ministry_id)
             ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
             ->pluck('date')
             ->map(fn ($d) => $d->format('Y-m-d'))
@@ -195,18 +201,22 @@ class AttendanceReport extends Page implements HasTable
             ->groupBy(fn ($e) => $e->event_at->format('Y-m-d'));
 
         $daysPresent = 0;
-        $totalLate   = 0;
-        $lateDays    = 0;
-        $overtime    = 0;
+        $totalLate = 0;
+        $lateDays = 0;
+        $overtime = 0;
 
         foreach ($eventsByDay as $date => $dayEvents) {
             $firstIn = $dayEvents->firstWhere('event_type', 'IN');
             $lastOut = $dayEvents->where('event_type', 'OUT')->last();
 
-            if (! $firstIn) continue;
+            if (! $firstIn) {
+                continue;
+            }
 
             // Only count presence on actual working days — punches on off days don't offset absences
-            if (! $isWorkingDate($date)) continue;
+            if (! $isWorkingDate($date)) {
+                continue;
+            }
 
             $daysPresent++;
 
@@ -229,10 +239,10 @@ class AttendanceReport extends Page implements HasTable
         return [
             'working_days' => $workingDays,
             'days_present' => $daysPresent,
-            'days_absent'  => max(0, $workingDays - $daysPresent),
-            'total_late'   => (int) $totalLate,
-            'avg_late'     => $lateDays > 0 ? (int) round($totalLate / $lateDays) : 0,
-            'overtime'     => (int) $overtime,
+            'days_absent' => max(0, $workingDays - $daysPresent),
+            'total_late' => (int) $totalLate,
+            'avg_late' => $lateDays > 0 ? (int) round($totalLate / $lateDays) : 0,
+            'overtime' => (int) $overtime,
         ];
     }
 }

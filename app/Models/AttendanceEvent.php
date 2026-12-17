@@ -18,7 +18,7 @@ class AttendanceEvent extends Model
     }
 
     protected $fillable = [
-        'branch_id',
+        'ministry_id',
         'employer_id',
         'device_id',
         'device_user_code',
@@ -38,9 +38,9 @@ class AttendanceEvent extends Model
         'is_valid' => 'boolean',
     ];
 
-    public function branch()
+    public function ministry()
     {
-        return $this->belongsTo(Branch::class);
+        return $this->belongsTo(Ministry::class);
     }
 
     public function employer()

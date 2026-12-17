@@ -3,10 +3,11 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\LeaveBalanceResource\Pages;
-use App\Models\Branch;
 use App\Models\Employer;
 use App\Models\LeaveBalances;
+use App\Models\Ministry;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -14,7 +15,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -50,15 +50,15 @@ class LeaveBalanceResource extends Resource
                         ->searchable()
                         ->preload()
                         ->helperText('The employee whose leave balance this record represents.'),
-                    Select::make('branch_id')
+                    Select::make('ministry_id')
                         ->native(false)
-                        ->label('Branch')
-                        ->relationship('branch', 'name')
-                        ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                        ->label('Ministry')
+                        ->relationship('ministry', 'name')
+                        ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                         ->required()
                         ->searchable()
                         ->preload()
-                        ->helperText('The branch this balance belongs to. Balances are tracked per branch.'),
+                        ->helperText('The ministry this balance belongs to. Balances are tracked per ministry.'),
                     Select::make('leave_type_id')
                         ->native(false)
                         ->label('Leave Type')
@@ -94,7 +94,7 @@ class LeaveBalanceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['employer', 'branch', 'leaveType']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['employer', 'ministry', 'leaveType']))
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
@@ -103,9 +103,9 @@ class LeaveBalanceResource extends Resource
                     ->formatStateUsing(fn ($record) => $record->employer?->getTranslation('full_name', 'en'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('leaveType.name')
                     ->label('Leave Type')
@@ -128,9 +128,9 @@ class LeaveBalanceResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->searchable()
                     ->native(false)
                     ->preload(),

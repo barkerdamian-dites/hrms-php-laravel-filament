@@ -24,9 +24,13 @@ class PayrollRegisterReport extends Page implements HasTable
     use InteractsWithTable;
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::Banknotes;
+
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
     protected static ?string $navigationLabel = 'Payroll Register';
+
     protected static ?int $navigationSort = 1;
+
     protected static ?string $title = 'Monthly Payroll Register';
 
     protected string $view = 'filament.pages.reports.report';
@@ -39,7 +43,7 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->whereHas('compensations', fn (Builder $q) => $q->whereNull('effective_to'))
                     ->with([
                         'department',
-                        'branch',
+                        'ministry',
                         'compensations' => fn ($q) => $q->whereNull('effective_to')->with('salaryStructure.items'),
                     ])
             )
@@ -56,9 +60,9 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->label('Branch')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->label('Ministry')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('basic_salary')
                     ->label('Basic Salary')
@@ -100,9 +104,9 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->badge(),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),
@@ -124,7 +128,9 @@ class PayrollRegisterReport extends Page implements HasTable
     private function calculateEarnings(Employer $employer): float
     {
         $compensation = $this->getActiveCompensation($employer);
-        if (! $compensation) return 0;
+        if (! $compensation) {
+            return 0;
+        }
 
         $basic = (float) $compensation->basic_salary;
         $total = 0;
@@ -141,7 +147,9 @@ class PayrollRegisterReport extends Page implements HasTable
     private function calculateDeductions(Employer $employer): float
     {
         $compensation = $this->getActiveCompensation($employer);
-        if (! $compensation) return 0;
+        if (! $compensation) {
+            return 0;
+        }
 
         $basic = (float) $compensation->basic_salary;
         $total = 0;
@@ -158,13 +166,17 @@ class PayrollRegisterReport extends Page implements HasTable
     private function calculateSS(Employer $employer, string $side): float
     {
         $compensation = $this->getActiveCompensation($employer);
-        if (! $compensation) return 0;
+        if (! $compensation) {
+            return 0;
+        }
 
-        $rule = SocialSecurityRule::where('branch_id', $employer->branch_id)
+        $rule = SocialSecurityRule::where('ministry_id', $employer->ministry_id)
             ->whereNull('effective_to')
             ->first();
 
-        if (! $rule) return 0;
+        if (! $rule) {
+            return 0;
+        }
 
         $basic = (float) $compensation->basic_salary;
         $percent = $side === 'employee' ? (float) $rule->employee_percent : (float) $rule->employer_percent;
@@ -181,7 +193,9 @@ class PayrollRegisterReport extends Page implements HasTable
     private function calculateNetPay(Employer $employer): float
     {
         $compensation = $this->getActiveCompensation($employer);
-        if (! $compensation) return 0;
+        if (! $compensation) {
+            return 0;
+        }
 
         $basic = (float) $compensation->basic_salary;
         $earnings = $this->calculateEarnings($employer);

@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Employer;
+use App\Models\Ministry;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
@@ -34,6 +34,7 @@ class DatabaseSeeder extends Seeder
             SalaryStructureSeeder::class,
             ShiftSeeder::class,
             LeaveSetupSeeder::class,
+            ApprovalWorkflowSeeder::class,
             EmployerSeeder::class,
             HolidaySeeder::class,
             PayrollSeeder::class,
@@ -68,11 +69,11 @@ class DatabaseSeeder extends Seeder
             $employer->update(['marital_status' => 'married']);
         }
 
-        $branch = Branch::orderBy('id')->first();
+        $ministry = Ministry::orderBy('id')->first();
 
-        if ($branch) {
-            $branch->update([
-                'address' => $branch->getTranslations('address') + ['en' => '60m Street, Building 12, Erbil, Kurdistan Region'],
+        if ($ministry) {
+            $ministry->update([
+                'address' => $ministry->getTranslations('address') + ['en' => '60m Street, Building 12, Erbil, Kurdistan Region'],
             ]);
         }
 

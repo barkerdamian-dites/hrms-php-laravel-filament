@@ -53,16 +53,17 @@ class UserSeeder extends Seeder
             'View:DocumentExpiryReport', 'View:EmployeeReport', 'View:LeaveBalanceReport',
             'View:LeaveUsageReport', 'View:ProbationContractReport',
             'View:ExpiredDocumentsWidget', 'View:HolidaysWidget',
+            'View:OrganizationChart',
         ];
 
         // HR runs people, leave and attendance, but not payroll or access control.
         $hrFull = [
             'Employer', 'Document', 'LeaveRequest', 'LeaveType', 'LeavePolicy',
             'LeaveBalances', 'LeaveLedgerEntry', 'Holiday', 'AttendanceEvent',
-            'AttendanceDevice', 'EmployerShift', 'Shift',
+            'AttendanceDevice', 'EmployerShift', 'Shift', 'EmploymentAction',
         ];
 
-        $hrReadOnly = ['Department', 'Position', 'Branch', 'EmploymentStatus', 'Activity'];
+        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow'];
 
         $hrPermissions = [];
 

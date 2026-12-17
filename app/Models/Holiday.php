@@ -5,21 +5,22 @@ namespace App\Models;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Illuminate\Database\Eloquent\Model;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Translatable\HasTranslations;
 
-class Holiday extends Model {
-
+class Holiday extends Model
+{
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
     use HasTranslations;
 
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('leave');
     }
-    
+
     protected $fillable = [
-        'branch_id',
+        'ministry_id',
         'date',
         'name',
         'is_working_day_override',
@@ -34,8 +35,8 @@ class Holiday extends Model {
         'is_working_day_override' => 'boolean',
     ];
 
-    public function branch() {
-        return $this->belongsTo(Branch::class);
+    public function ministry()
+    {
+        return $this->belongsTo(Ministry::class);
     }
-
 }

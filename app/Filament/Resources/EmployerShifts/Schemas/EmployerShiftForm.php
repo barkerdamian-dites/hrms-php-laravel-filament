@@ -27,18 +27,19 @@ class EmployerShiftForm
                     ->native(false)
                     ->label('Shift')
                     ->options(function ($get) {
-                        $branchId = Employer::find($get('employer_id'))?->branch_id;
-                        if (! $branchId) {
+                        $ministryId = Employer::find($get('employer_id'))?->ministry_id;
+                        if (! $ministryId) {
                             return [];
                         }
-                        return Shift::where('branch_id', $branchId)
+
+                        return Shift::where('ministry_id', $ministryId)
                             ->get()
                             ->mapWithKeys(fn (Shift $s) => [
-                                $s->id => $s->getTranslation('name', 'en') . ' (' . $s->code . ' · ' . $s->start_time . ' – ' . $s->end_time . ')',
+                                $s->id => $s->getTranslation('name', 'en').' ('.$s->code.' · '.$s->start_time.' – '.$s->end_time.')',
                             ]);
                     })
                     ->required()
-                    ->helperText('Only shifts from the selected employee\'s branch are listed. If you can\'t find a shift, make sure the employee\'s branch is set correctly.'),
+                    ->helperText('Only shifts from the selected employee\'s ministry are listed. If you can\'t find a shift, make sure the employee\'s ministry is set correctly.'),
                 DatePicker::make('effective_from')
                     ->native(false)
                     ->required(),

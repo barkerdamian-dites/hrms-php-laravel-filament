@@ -6,14 +6,17 @@ use App\Enums\LeaveRequestDayPart;
 use App\Enums\LeaveRequestStatus;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\LeaveBalanceService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Support\LogOptions;
 
-class LeaveRequest extends Model {
-
+class LeaveRequest extends Model
+{
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
 
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('leave');
     }
@@ -26,7 +29,7 @@ class LeaveRequest extends Model {
 
         static::deleting(function (LeaveRequest $request) {
             if ($request->status === LeaveRequestStatus::FinalApproved->value) {
-                app(\App\Services\LeaveBalanceService::class)->reverseForRequest($request);
+                app(LeaveBalanceService::class)->reverseForRequest($request);
             }
         });
 
@@ -40,7 +43,7 @@ class LeaveRequest extends Model {
                     ->exists();
 
                 if ($overlap) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
+                    throw ValidationException::withMessages([
                         'start_at' => 'This employee already has a leave request overlapping this period.',
                     ]);
                 }
@@ -59,26 +62,26 @@ class LeaveRequest extends Model {
             ];
 
             if (array_key_exists($original, $allowed) && ! in_array($new, $allowed[$original])) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'status' => "Cannot transition from " . ($original ?? 'new') . " to {$new}.",
+                throw ValidationException::withMessages([
+                    'status' => 'Cannot transition from '.($original ?? 'new')." to {$new}.",
                 ]);
             }
 
             $now = now();
 
             match ($new) {
-                LeaveRequestStatus::Submitted->value     => $request->submitted_at = $request->submitted_at ?? $now,
+                LeaveRequestStatus::Submitted->value => $request->submitted_at = $request->submitted_at ?? $now,
                 LeaveRequestStatus::FinalApproved->value => $request->approved_at = $now,
-                LeaveRequestStatus::Rejected->value      => $request->rejected_at = $now,
-                LeaveRequestStatus::Cancelled->value     => $request->canceled_at = $now,
-                default                                  => null,
+                LeaveRequestStatus::Rejected->value => $request->rejected_at = $now,
+                LeaveRequestStatus::Cancelled->value => $request->canceled_at = $now,
+                default => null,
             };
         });
     }
-    
+
     protected $fillable = [
         'employer_id',
-        'branch_id',
+        'ministry_id',
         'leave_type_id',
         'policy_id',
         'start_at',
@@ -103,23 +106,28 @@ class LeaveRequest extends Model {
         'canceled_at' => 'datetime',
     ];
 
-    public function employer() {
+    public function employer()
+    {
         return $this->belongsTo(Employer::class);
     }
 
-    public function branch() {
-        return $this->belongsTo(Branch::class);
+    public function ministry()
+    {
+        return $this->belongsTo(Ministry::class);
     }
 
-    public function leaveType() {
+    public function leaveType()
+    {
         return $this->belongsTo(LeaveType::class);
     }
 
-    public function policy() {
+    public function policy()
+    {
         return $this->belongsTo(LeavePolicy::class);
     }
 
-    public function approvals() {
+    public function approvals()
+    {
         return $this->hasMany(LeaveRequestApproval::class);
     }
 
@@ -127,5 +135,4 @@ class LeaveRequest extends Model {
     {
         return LeaveRequestStatus::labels();
     }
-
 }

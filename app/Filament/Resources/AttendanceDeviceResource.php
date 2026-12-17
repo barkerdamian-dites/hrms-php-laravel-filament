@@ -4,14 +4,14 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AttendanceDeviceResource\Pages;
 use App\Models\AttendanceDevice;
-use App\Models\Branch;
+use App\Models\Ministry;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -31,15 +31,15 @@ class AttendanceDeviceResource extends Resource
     {
         return $schema
             ->schema([
-                Select::make('branch_id')
+                Select::make('ministry_id')
                     ->native(false)
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
-                    ->getOptionLabelFromRecordUsing(fn (Branch $record) => $record->getTranslation('name', 'en'))
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
+                    ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
                     ->required()
                     ->searchable()
                     ->preload()
-                    ->helperText('The branch where this device is physically installed.'),
+                    ->helperText('The ministry where this device is physically installed.'),
                 TextInput::make('name')
                     ->required()
                     ->maxLength(255)
@@ -61,7 +61,7 @@ class AttendanceDeviceResource extends Resource
                     ->helperText('The device\'s local network IP address (e.g. 192.168.1.200).'),
                 TextInput::make('port')
                     ->numeric()
-                    ->nullable()
+                    ->nullable(),
             ]);
     }
 
@@ -74,8 +74,8 @@ class AttendanceDeviceResource extends Resource
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('branch.name')
-                    ->formatStateUsing(fn ($record) => $record->branch?->getTranslation('name', 'en'))
+                TextColumn::make('ministry.name')
+                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
                 TextColumn::make('mac_address')
                     ->label('MAC Address')
@@ -97,9 +97,9 @@ class AttendanceDeviceResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('branch_id')
-                    ->label('Branch')
-                    ->relationship('branch', 'name')
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry')
+                    ->relationship('ministry', 'name')
                     ->native(false)
                     ->searchable()
                     ->preload(),
