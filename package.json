@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite build --watch",
+        "dev:hmr": "vite"
     },
     "dependencies": {
         "autoprefixer": "^10.4.20",

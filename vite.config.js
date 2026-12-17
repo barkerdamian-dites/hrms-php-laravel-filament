@@ -13,6 +13,11 @@ export default defineConfig({
         tailwindcss(),
     ],
     server: {
+        host: '127.0.0.1',
+        port: 5180,
+        strictPort: true,
+        origin: 'http://hrms-php-laravel-filament.test:5180',
+        allowedHosts: ['hrms-php-laravel-filament.test'],
         cors: true,
         watch: {
             ignored: ['**/storage/framework/views/**'],
