@@ -109,6 +109,10 @@ class EmploymentActionResource extends Resource
                         TextEntry::make('toPosition.name')->label(fn (EmploymentAction $record): string => $record->type === EmploymentActionType::Acting ? 'Acting as' : 'New position')
                             ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->toPosition?->getTranslation('name', 'en'))
                             ->visible(fn (EmploymentAction $record): bool => $record->to_position_id !== null),
+                        TextEntry::make('actingFor.full_name')->label('Acting for')
+                            ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->actingFor?->getTranslation('full_name', 'en'))
+                            ->helperText('Can also decide approvals sent to this person while the acting appointment is in effect.')
+                            ->visible(fn (EmploymentAction $record): bool => $record->acting_for_employer_id !== null),
                         TextEntry::make('salary_grade')->label('Grade / step')
                             ->formatStateUsing(fn (EmploymentAction $record): string => "Grade {$record->salary_grade}, step {$record->salary_step}")
                             ->visible(fn (EmploymentAction $record): bool => $record->salary_grade !== null),
@@ -333,14 +337,37 @@ class EmploymentActionResource extends Resource
                         ->searchable()
                         ->options(fn (): array => Position::all()->mapWithKeys(fn (Position $position): array => [$position->id => $position->getTranslation('name', 'en')])->all())
                         ->live()
-                        ->afterStateUpdated(function ($state, Set $set) use ($type): void {
-                            $grade = Position::find($state)?->default_salary_grade;
+                        ->afterStateUpdated(function ($state, Get $get, Set $set) use ($type, $employer): void {
+                            $position = Position::find($state);
+                            $grade = $position?->default_salary_grade;
 
                             if ($grade && $type->allowsNewSalary()) {
                                 $set('salary_grade', $grade);
                                 $set('salary_step', 1);
                             }
+
+                            if ($position?->salary_structure_id && $type->allowsNewSalary()) {
+                                $set('salary_structure_id', $position->salary_structure_id);
+                            }
+
+                            if ($type === EmploymentActionType::Acting) {
+                                $set('acting_for_employer_id', static::positionHolderFor(static::employeeFor($employer, $get), $position));
+                            }
                         }),
+                    Select::make('acting_for_employer_id')
+                        ->label('Acting for')
+                        ->visible($type === EmploymentActionType::Acting)
+                        ->native(false)
+                        ->searchable()
+                        ->options(fn (Get $get): array => Employer::query()
+                            ->whereKeyNot(static::employeeFor($employer, $get)?->id)
+                            ->whereDoesntHave('employmentStatus', fn (Builder $query) => $query->where('code', 'terminated'))
+                            ->with('position')
+                            ->get()
+                            ->mapWithKeys(fn (Employer $holder): array => [$holder->id => $holder->getTranslation('full_name', 'en').($holder->position ? ' — '.$holder->position->getTranslation('name', 'en') : '')])
+                            ->all())
+                        ->columnSpan(2)
+                        ->helperText('Filled in with the position\'s current holder. Approvals that go to them can also be decided by the acting employee, and the acting employee sees their team\'s approvals.'),
                 ]),
 
             Section::make('New salary')
@@ -443,6 +470,34 @@ class EmploymentActionResource extends Resource
             'salary_grade' => $type->allowsNewSalary() && $type !== EmploymentActionType::Transfer ? $employer?->salary_grade : null,
             'salary_step' => $type->allowsNewSalary() && $type !== EmploymentActionType::Transfer ? $employer?->salary_step : null,
         ], fn ($value): bool => $value !== null);
+    }
+
+    /**
+     * Who holds the position in their own right, preferring the same department, then the same ministry.
+     * Null when nobody, or nobody clearly, holds it.
+     */
+    public static function positionHolderFor(?Employer $employee, ?Position $position): ?int
+    {
+        if (! $position) {
+            return null;
+        }
+
+        $holders = Employer::query()
+            ->where('position_id', $position->id)
+            ->when($employee, fn (Builder $query) => $query->whereKeyNot($employee->id))
+            ->whereDoesntHave('employmentStatus', fn (Builder $query) => $query->where('code', 'terminated'))
+            ->whereDoesntHave('activeActing', fn (Builder $query) => $query->where('to_position_id', $position->id))
+            ->get();
+
+        foreach (['department_id', 'ministry_id'] as $unit) {
+            $nearby = $employee ? $holders->where($unit, $employee->{$unit}) : collect();
+
+            if ($nearby->count() === 1) {
+                return $nearby->first()->id;
+            }
+        }
+
+        return $holders->count() === 1 ? $holders->first()->id : null;
     }
 
     private static function ownerEmployee(mixed $livewire): ?Employer

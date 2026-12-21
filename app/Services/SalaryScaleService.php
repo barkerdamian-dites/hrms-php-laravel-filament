@@ -114,13 +114,13 @@ class SalaryScaleService
      *
      * @throws LogicException When no scale is in force or it has no amount for that grade and step.
      */
-    public function payScaleAmount(Employer $employer, string $grade, int $step, CarbonInterface $from, CompensationReason $reason, ?CarbonInterface $to = null): EmployerCompensation
+    public function payScaleAmount(Employer $employer, string $grade, int $step, CarbonInterface $from, CompensationReason $reason, ?CarbonInterface $to = null, ?int $structureId = null): EmployerCompensation
     {
         $scale = SalaryScale::inForceOn($from) ?? throw new LogicException('No salary scale is in force on '.$from->toFormattedDateString().'. Upload one under Payroll & Compensation → Salary Scales.');
         $amount = $scale->monthlyAmountFor($grade, $step) ?? throw new LogicException("The salary scale \"{$scale->name}\" has no amount for grade {$grade}, step {$step}.");
 
         $attributes = [
-            'salary_structure_id' => $this->structureIdFor($employer, $scale),
+            'salary_structure_id' => $structureId ?? $this->structureIdFor($employer, $scale),
             'currency_code' => $scale->currency_code,
             'basic_salary' => $amount,
             'effective_from' => $from->toDateString(),

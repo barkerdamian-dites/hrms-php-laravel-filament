@@ -9,10 +9,12 @@ use App\Enums\MaritalStatus;
 use App\Enums\PayBasis;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\PositionAccessService;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Activitylog\Support\LogOptions;
@@ -47,6 +49,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'department_id',
         'position_id',
         'manager_id',
+        'user_id',
         'ministry_id',
         'hire_date',
         'probation_period_start_date',
@@ -117,6 +120,48 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     public function employmentActions()
     {
         return $this->hasMany(EmploymentAction::class);
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (Employer $employer): void {
+            if (! $employer->wasChanged(['position_id', 'user_id', 'employment_status_id']) && ! $employer->wasRecentlyCreated) {
+                return;
+            }
+
+            $access = app(PositionAccessService::class);
+            $access->syncEmployer($employer);
+
+            $previousUserId = $employer->getOriginal('user_id');
+
+            if ($employer->wasChanged('user_id') && $previousUserId && $previousUser = User::find($previousUserId)) {
+                $access->syncUser($previousUser);
+            }
+        });
+    }
+
+    /** The admin login of this employee, if they have one. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Employees whose duties this employee currently covers through an acting appointment.
+     *
+     * @return array<int, int>
+     */
+    public function coveredEmployerIds(): array
+    {
+        return EmploymentAction::query()
+            ->where('employer_id', $this->id)
+            ->where('type', EmploymentActionType::Acting)
+            ->where('status', EmploymentActionStatus::InEffect)
+            ->whereNotNull('acting_for_employer_id')
+            ->pluck('acting_for_employer_id')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /** The acting appointment currently in effect, if any. */

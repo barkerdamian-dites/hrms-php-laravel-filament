@@ -72,7 +72,9 @@ class ListEmploymentActions extends ListRecords
                 ->whereRaw('step = (select min(a.step) from employment_action_approvals a where a.employment_action_id = employment_action_approvals.employment_action_id and a.status = ?)', [ApprovalStatus::Pending->value])
                 ->when(! $isSuperAdmin, fn (Builder $approvals) => $approvals->where(fn (Builder $approvals) => $approvals
                     ->where(fn (Builder $approvals) => $approvals->where('approver_type', ApproverType::Role)->whereIn('role_id', $roleIds))
-                    ->orWhere(fn (Builder $approvals) => $approvals->where('approver_type', ApproverType::User)->where('user_id', $user?->id))))
-            );
+                    ->orWhere(fn (Builder $approvals) => $approvals->where('approver_type', ApproverType::User)->whereIn('user_id', $user?->coveredUserIds() ?? []))
+                    ->orWhere(fn (Builder $approvals) => $approvals->where('approver_type', ApproverType::DirectManager)->whereIn('manager_employer_id', $user?->managerEmployerIds() ?? []))))
+            )
+            ->when(! $isSuperAdmin && $user?->employer, fn (Builder $query) => $query->where('employer_id', '!=', $user->employer->id));
     }
 }

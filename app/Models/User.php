@@ -6,21 +6,24 @@ namespace App\Models;
 
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
-class User extends Authenticatable implements FilamentUser, HasAvatar {
+class User extends Authenticatable implements FilamentUser, HasAvatar
+{
+    /** @use HasFactory<UserFactory> */
+    use HasActivityLogging, HasCreatedUpdatedBy, HasFactory, HasRoles, Notifiable;
 
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable, HasRoles, HasCreatedUpdatedBy, HasActivityLogging;
-
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('auth');
     }
@@ -75,7 +78,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar {
     public function getFilamentAvatarUrl(): ?string
     {
         if ($this->avatar) {
-            return '/storage/' . $this->avatar;
+            return '/storage/'.$this->avatar;
         }
 
         return null;
@@ -86,13 +89,43 @@ class User extends Authenticatable implements FilamentUser, HasAvatar {
         return true;
     }
 
-    public function roles() {
+    public function roles()
+    {
         return $this->morphToMany(Role::class, 'model', 'model_has_roles', 'model_id', 'role_id');
+    }
+
+    /** The employee record this login belongs to, if any. */
+    public function employer(): HasOne
+    {
+        return $this->hasOne(Employer::class);
+    }
+
+    /**
+     * Employees whose "direct manager" approvals this login can decide: its own employee and anyone that employee is acting for.
+     *
+     * @return array<int, int>
+     */
+    public function managerEmployerIds(): array
+    {
+        $employer = $this->employer;
+
+        return $employer ? [$employer->id, ...$employer->coveredEmployerIds()] : [];
+    }
+
+    /**
+     * Logins whose personal approvals this login can decide: its own and those of anyone its employee is acting for.
+     *
+     * @return array<int, int>
+     */
+    public function coveredUserIds(): array
+    {
+        $covered = $this->employer?->coveredEmployerIds() ?? [];
+
+        return [$this->id, ...Employer::whereIn('id', $covered)->whereNotNull('user_id')->pluck('user_id')->all()];
     }
 
     public function canImpersonate()
     {
         return true;
     }
-    
 }
