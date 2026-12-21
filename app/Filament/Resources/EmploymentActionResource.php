@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Enums\EmploymentActionStatus;
 use App\Enums\EmploymentActionType;
+use App\Enums\PayBasis;
 use App\Filament\Resources\EmploymentActionResource\Pages;
 use App\Filament\Resources\EmploymentActionResource\RelationManagers\ApprovalsRelationManager;
 use App\Models\ApprovalWorkflow;
@@ -12,6 +13,7 @@ use App\Models\Employer;
 use App\Models\EmploymentAction;
 use App\Models\Ministry;
 use App\Models\Position;
+use App\Models\SalaryScale;
 use App\Models\SalaryStructure;
 use App\Services\EmploymentActionService;
 use BackedEnum;
@@ -22,12 +24,14 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -105,6 +109,9 @@ class EmploymentActionResource extends Resource
                         TextEntry::make('toPosition.name')->label(fn (EmploymentAction $record): string => $record->type === EmploymentActionType::Acting ? 'Acting as' : 'New position')
                             ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->toPosition?->getTranslation('name', 'en'))
                             ->visible(fn (EmploymentAction $record): bool => $record->to_position_id !== null),
+                        TextEntry::make('salary_grade')->label('Grade / step')
+                            ->formatStateUsing(fn (EmploymentAction $record): string => "Grade {$record->salary_grade}, step {$record->salary_step}")
+                            ->visible(fn (EmploymentAction $record): bool => $record->salary_grade !== null),
                         TextEntry::make('basic_salary')->label('New basic salary')
                             ->money(fn (EmploymentAction $record): string => $record->currency_code ?? 'USD')
                             ->visible(fn (EmploymentAction $record): bool => $record->basic_salary !== null),
@@ -209,6 +216,22 @@ class EmploymentActionResource extends Resource
             ->action(function (array $data, $livewire, Action $action) use ($type, $choosesEmployee): void {
                 $employer = $choosesEmployee ? Employer::findOrFail($data['employer_id']) : static::ownerEmployee($livewire);
 
+                if (filled($data['salary_grade'] ?? null) && filled($data['salary_step'] ?? null)) {
+                    $scale = SalaryScale::inForceOn(Carbon::parse($data['effective_from']));
+                    $amount = $scale?->amountFor($data['salary_grade'], (int) $data['salary_step']);
+
+                    if ($amount === null) {
+                        Notification::make()->title('Could not submit')->body(SalaryScaleResource::amountLabel($data['salary_grade'], $data['salary_step'], $data['effective_from']))->danger()->send();
+                        $action->halt();
+
+                        return;
+                    }
+
+                    $data = [...$data, 'basic_salary' => $amount, 'currency_code' => $scale->currency_code, 'salary_structure_id' => $scale->salary_structure_id];
+                } else {
+                    $data = [...$data, 'salary_grade' => null, 'salary_step' => null];
+                }
+
                 try {
                     $record = app(EmploymentActionService::class)->submit($employer, $type, $data);
                 } catch (LogicException $exception) {
@@ -308,7 +331,16 @@ class EmploymentActionResource extends Resource
                         ->helperText($type === EmploymentActionType::Transfer ? 'Leave empty to keep the current position.' : null)
                         ->native(false)
                         ->searchable()
-                        ->options(fn (): array => Position::all()->mapWithKeys(fn (Position $position): array => [$position->id => $position->getTranslation('name', 'en')])->all()),
+                        ->options(fn (): array => Position::all()->mapWithKeys(fn (Position $position): array => [$position->id => $position->getTranslation('name', 'en')])->all())
+                        ->live()
+                        ->afterStateUpdated(function ($state, Set $set) use ($type): void {
+                            $grade = Position::find($state)?->default_salary_grade;
+
+                            if ($grade && $type->allowsNewSalary()) {
+                                $set('salary_grade', $grade);
+                                $set('salary_step', 1);
+                            }
+                        }),
                 ]),
 
             Section::make('New salary')
@@ -321,14 +353,42 @@ class EmploymentActionResource extends Resource
                 ->compact()
                 ->columns(3)
                 ->schema([
+                    ToggleButtons::make('salary_basis')
+                        ->hiddenLabel()
+                        ->options([PayBasis::Scale->value => 'Grade and step', PayBasis::Contract->value => 'Enter amount'])
+                        ->inline()
+                        ->live()
+                        ->columnSpanFull(),
+                    Select::make('salary_grade')
+                        ->label('Grade')
+                        ->visible(fn (Get $get): bool => $get('salary_basis') === PayBasis::Scale->value)
+                        ->native(false)
+                        ->options(fn (): array => SalaryScaleResource::gradeOptions())
+                        ->searchable()
+                        ->live()
+                        ->requiredWith('salary_step')
+                        ->required($type->requiresNewSalary()),
+                    Select::make('salary_step')
+                        ->label('Step')
+                        ->visible(fn (Get $get): bool => $get('salary_basis') === PayBasis::Scale->value)
+                        ->native(false)
+                        ->options(fn (): array => SalaryScaleResource::stepOptions())
+                        ->live()
+                        ->requiredWith('salary_grade')
+                        ->required($type->requiresNewSalary()),
+                    Text::make(fn (Get $get): string => SalaryScaleResource::amountLabel($get('salary_grade'), $get('salary_step'), $get('effective_from')))
+                        ->visible(fn (Get $get): bool => $get('salary_basis') === PayBasis::Scale->value)
+                        ->columnSpanFull(),
                     Select::make('salary_structure_id')
                         ->label('Salary structure')
+                        ->visible(fn (Get $get): bool => $get('salary_basis') !== PayBasis::Scale->value)
                         ->native(false)
                         ->options(fn (): array => SalaryStructure::where('is_active', true)->pluck('name', 'id')->all())
                         ->requiredWith('basic_salary')
                         ->required($type->requiresNewSalary()),
                     Select::make('currency_code')
                         ->label('Currency')
+                        ->visible(fn (Get $get): bool => $get('salary_basis') !== PayBasis::Scale->value)
                         ->native(false)
                         ->options(config('currency'))
                         ->searchable()
@@ -336,6 +396,7 @@ class EmploymentActionResource extends Resource
                         ->required($type->requiresNewSalary()),
                     TextInput::make('basic_salary')
                         ->label('Basic salary')
+                        ->visible(fn (Get $get): bool => $get('salary_basis') !== PayBasis::Scale->value)
                         ->numeric()
                         ->minValue(0.01)
                         ->required($type->requiresNewSalary()),
@@ -376,6 +437,11 @@ class EmploymentActionResource extends Resource
             'salary_structure_id' => $type->allowsNewSalary() ? $compensation?->salary_structure_id : null,
             'currency_code' => $type->allowsNewSalary() ? ($compensation?->currency_code ?? 'USD') : null,
             'pay_percentage' => $type === EmploymentActionType::Suspension ? 50 : null,
+            'salary_basis' => $type->allowsNewSalary()
+                ? ($employer?->pay_basis === PayBasis::Scale || (! $employer && SalaryScale::exists()) ? PayBasis::Scale->value : PayBasis::Contract->value)
+                : null,
+            'salary_grade' => $type->allowsNewSalary() && $type !== EmploymentActionType::Transfer ? $employer?->salary_grade : null,
+            'salary_step' => $type->allowsNewSalary() && $type !== EmploymentActionType::Transfer ? $employer?->salary_step : null,
         ], fn ($value): bool => $value !== null);
     }
 
@@ -417,6 +483,7 @@ class EmploymentActionResource extends Resource
             'Currently: '.e($employer->position?->getTranslation('name', 'en') ?? 'No position'),
             e($employer->department?->displayName() ?? 'No department'),
             e($employer->ministry?->displayName() ?? 'No ministry'),
+            $employer->pay_basis === PayBasis::Scale && $employer->salary_grade ? 'Grade '.e($employer->salary_grade).', step '.e((string) $employer->salary_step) : 'Not on the salary scale',
             $compensation ? 'Basic salary '.e(Number::currency((float) $compensation->basic_salary, $compensation->currency_code)) : 'No salary on record',
         ])->implode(' · ');
     }

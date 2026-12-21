@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('employment-actions:process')->dailyAt('00:15')->withoutOverlapping();
+Schedule::command('salary-scale:process')->dailyAt('00:20')->withoutOverlapping();
