@@ -390,6 +390,8 @@ class EmployerResource extends Resource
 
                             ]),
 
+                        EmployerResource\LeaveApprovalChainTab::make(),
+
                         Tab::make('Authentication')
                             ->icon(Heroicon::LockClosed)
                             ->schema([

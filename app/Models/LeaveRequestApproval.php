@@ -6,15 +6,18 @@ use App\Enums\ApprovalRole;
 use App\Enums\ApprovalStatus;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\LeaveApprovalService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
+use Spatie\Activitylog\Support\LogOptions;
 
-class LeaveRequestApproval extends Model {
-
+class LeaveRequestApproval extends Model
+{
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
 
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('leave');
     }
@@ -29,8 +32,13 @@ class LeaveRequestApproval extends Model {
                 return;
             }
 
-            if (in_array($new, [ApprovalStatus::Approved->value, ApprovalStatus::Rejected->value, ApprovalStatus::Skipped->value])) {
-                $approval->action_by_user_id = Auth::id();
+            $decided = in_array($new instanceof ApprovalStatus ? $new : ApprovalStatus::tryFrom((string) $new), [ApprovalStatus::Approved, ApprovalStatus::Rejected, ApprovalStatus::Skipped], true);
+
+            if ($decided && ! $approval->action_by_user_id && ! $approval->action_by_employer_id) {
+                $approval->action_by_user_id = Auth::guard('web')->id();
+            }
+
+            if ($decided && ! $approval->action_at) {
                 $approval->action_at = now();
             }
         });
@@ -39,9 +47,17 @@ class LeaveRequestApproval extends Model {
     protected $fillable = [
         'leave_request_id',
         'step',
+        'name',
         'role',
+        'approver_type',
+        'position_id',
+        'department_id',
+        'ministry_id',
+        'role_id',
         'assigned_to_user_id',
+        'manager_employer_id',
         'action_by_user_id',
+        'action_by_employer_id',
         'action_at',
         'status',
         'comment',
@@ -55,16 +71,35 @@ class LeaveRequestApproval extends Model {
         'action_at' => 'datetime',
     ];
 
-    public function leaveRequest() {
+    public function leaveRequest()
+    {
         return $this->belongsTo(LeaveRequest::class);
     }
 
-    public function assignedToUser() {
+    public function assignedToUser()
+    {
         return $this->belongsTo(User::class, 'assigned_to_user_id');
     }
 
-    public function actionByUser() {
+    public function actionByUser()
+    {
         return $this->belongsTo(User::class, 'action_by_user_id');
     }
 
+    /** The manager a manager step waits on. */
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(Employer::class, 'manager_employer_id');
+    }
+
+    public function actionByEmployer(): BelongsTo
+    {
+        return $this->belongsTo(Employer::class, 'action_by_employer_id');
+    }
+
+    /** Who decides this step, in words. */
+    public function approverLabel(): string
+    {
+        return app(LeaveApprovalService::class)->approverLabel($this);
+    }
 }

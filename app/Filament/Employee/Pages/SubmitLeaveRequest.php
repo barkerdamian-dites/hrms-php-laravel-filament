@@ -67,9 +67,8 @@ class SubmitLeaveRequest extends Page implements HasForms
                             ->native(false)
                             ->label('Leave Type')
                             ->options(function () use ($ministryId) {
-                                return LeavePolicy::where('ministry_id', $ministryId)
-                                    ->with('leaveType')
-                                    ->get()
+                                return LeavePolicy::forMinistry($ministryId)
+                                    ->load('leaveType')
                                     ->pluck('leaveType')
                                     ->filter()
                                     ->mapWithKeys(fn (LeaveType $type) => [
@@ -132,9 +131,7 @@ class SubmitLeaveRequest extends Page implements HasForms
                                 }
 
                                 $leaveType = LeaveType::find($leaveTypeId);
-                                $policy = LeavePolicy::where('ministry_id', $ministryId)
-                                    ->where('leave_type_id', $leaveTypeId)
-                                    ->first();
+                                $policy = LeavePolicy::resolveFor($ministryId, (int) $leaveTypeId);
 
                                 $options = [];
 
@@ -285,9 +282,7 @@ class SubmitLeaveRequest extends Page implements HasForms
         $employee = $this->getEmployee();
         $data = $this->form->getState();
 
-        $policy = LeavePolicy::where('ministry_id', $employee->ministry_id)
-            ->where('leave_type_id', $data['leave_type_id'])
-            ->first();
+        $policy = LeavePolicy::resolveFor($employee->ministry_id, (int) $data['leave_type_id']);
 
         if ($data['day_part'] === LeaveRequestDayPart::Hourly->value) {
             $startAt = Carbon::parse("{$data['start_at']} {$data['start_time']}");

@@ -50,6 +50,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'position_id',
         'manager_id',
         'user_id',
+        'leave_approval_chain',
         'ministry_id',
         'hire_date',
         'probation_period_start_date',
@@ -80,6 +81,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'salary_step' => 'integer',
         'increment_month' => 'integer',
         'last_increment_on' => 'date',
+        'leave_approval_chain' => 'array',
     ];
 
     public function department()

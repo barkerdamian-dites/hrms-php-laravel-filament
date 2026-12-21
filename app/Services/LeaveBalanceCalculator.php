@@ -26,9 +26,7 @@ class LeaveBalanceCalculator
     {
         $zero = ['minutes' => 0, 'days' => 0.0, 'accrued' => 0, 'used' => 0, 'pending' => 0];
 
-        $policy = LeavePolicy::where('ministry_id', $employee->ministry_id)
-            ->where('leave_type_id', $leaveTypeId)
-            ->first();
+        $policy = LeavePolicy::resolveFor($employee->ministry_id, $leaveTypeId);
 
         if (! $policy || ! $policy->accrual_enabled) {
             return $zero;
