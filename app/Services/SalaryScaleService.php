@@ -28,7 +28,7 @@ class SalaryScaleService
 
     public function amount(?string $grade, ?int $step, CarbonInterface $date): ?float
     {
-        return SalaryScale::inForceOn($date)?->amountFor($grade, $step);
+        return SalaryScale::inForceOn($date)?->monthlyAmountFor($grade, $step);
     }
 
     /**
@@ -54,12 +54,12 @@ class SalaryScaleService
      *
      * @param  array<int, array{grade: string, step: int, amount: float}>  $points
      */
-    public function replacePoints(SalaryScale $scale, array $points): void
+    public function replacePoints(SalaryScale $scale, array $points, ?int $maxStep = null): void
     {
-        DB::transaction(function () use ($scale, $points): void {
+        DB::transaction(function () use ($scale, $points, $maxStep): void {
             $scale->points()->delete();
             $scale->points()->createMany($points);
-            $scale->update(['max_step' => max(array_column($points, 'step'))]);
+            $scale->update(['max_step' => $maxStep ?? max(array_column($points, 'step'))]);
         });
     }
 
@@ -78,6 +78,7 @@ class SalaryScaleService
 
         return $this->createScale([
             'currency_code' => $source->currency_code,
+            'amount_period' => $source->amount_period,
             'salary_structure_id' => $source->salary_structure_id,
             'max_step' => $source->max_step,
             ...$attributes,
@@ -116,7 +117,7 @@ class SalaryScaleService
     public function payScaleAmount(Employer $employer, string $grade, int $step, CarbonInterface $from, CompensationReason $reason, ?CarbonInterface $to = null): EmployerCompensation
     {
         $scale = SalaryScale::inForceOn($from) ?? throw new LogicException('No salary scale is in force on '.$from->toFormattedDateString().'. Upload one under Payroll & Compensation → Salary Scales.');
-        $amount = $scale->amountFor($grade, $step) ?? throw new LogicException("The salary scale \"{$scale->name}\" has no amount for grade {$grade}, step {$step}.");
+        $amount = $scale->monthlyAmountFor($grade, $step) ?? throw new LogicException("The salary scale \"{$scale->name}\" has no amount for grade {$grade}, step {$step}.");
 
         $attributes = [
             'salary_structure_id' => $this->structureIdFor($employer, $scale),
@@ -208,7 +209,7 @@ class SalaryScaleService
         $count = 0;
 
         $this->onScaleEmployees()->get()->each(function (Employer $employer) use ($scale, &$count): void {
-            $amount = $scale->amountFor($employer->salary_grade, $employer->salary_step);
+            $amount = $scale->monthlyAmountFor($employer->salary_grade, $employer->salary_step);
 
             if ($amount === null || $this->hasTemporaryActionInEffect($employer)) {
                 return;

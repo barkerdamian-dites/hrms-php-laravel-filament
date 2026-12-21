@@ -218,7 +218,7 @@ class EmploymentActionResource extends Resource
 
                 if (filled($data['salary_grade'] ?? null) && filled($data['salary_step'] ?? null)) {
                     $scale = SalaryScale::inForceOn(Carbon::parse($data['effective_from']));
-                    $amount = $scale?->amountFor($data['salary_grade'], (int) $data['salary_step']);
+                    $amount = $scale?->monthlyAmountFor($data['salary_grade'], (int) $data['salary_step']);
 
                     if ($amount === null) {
                         Notification::make()->title('Could not submit')->body(SalaryScaleResource::amountLabel($data['salary_grade'], $data['salary_step'], $data['effective_from']))->danger()->send();

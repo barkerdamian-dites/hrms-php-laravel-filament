@@ -4,9 +4,11 @@ use App\Enums\CompensationReason;
 use App\Enums\EmploymentActionStatus;
 use App\Enums\EmploymentActionType;
 use App\Enums\PayBasis;
+use App\Enums\ScaleAmountPeriod;
 use App\Filament\Pages\SalaryProgressionSettingsPage;
 use App\Filament\Resources\EmployerResource\Pages\EditEmployer;
 use App\Filament\Resources\EmployerResource\RelationManagers\CompensationsRelationManager;
+use App\Filament\Resources\SalaryScaleResource;
 use App\Filament\Resources\SalaryScaleResource\Pages\ListSalaryScales;
 use App\Filament\Resources\SalaryScaleResource\Pages\ViewSalaryScale;
 use App\Models\ApprovalWorkflow;
@@ -27,6 +29,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
@@ -64,7 +67,7 @@ function makeScale(string $name, string $from, float $raise): SalaryScale
         }
     }
 
-    return app(SalaryScaleService::class)->createScale(['name' => $name, 'effective_from' => $from, 'currency_code' => 'USD'], $points);
+    return app(SalaryScaleService::class)->createScale(['name' => $name, 'effective_from' => $from, 'currency_code' => 'USD', 'amount_period' => ScaleAmountPeriod::Monthly], $points);
 }
 
 function scaleStaff(string $name, string $hired = '2024-03-01'): Employer
@@ -295,7 +298,11 @@ it('uploads a scale file and shows it as a grid', function () {
     Livewire::test(ViewSalaryScale::class, ['record' => $scale->id])
         ->assertSuccessful()
         ->assertSee('Upcoming')
-        ->assertSee('1,800.00');
+        ->assertSet('stepCount', 2)
+        ->assertSet('rows', [
+            ['grade' => 'A1', 'amounts' => ['1500', '1600']],
+            ['grade' => 'A2', 'amounts' => ['1700', '1800']],
+        ]);
 });
 
 it('saves the progression settings', function () {
@@ -314,4 +321,97 @@ it('saves the progression settings', function () {
     expect($settings->progression_frozen)->toBeTrue()
         ->and($settings->default_increment_month)->toBe(4)
         ->and($settings->skip_employment_status_ids)->toBe([$this->suspended->id]);
+});
+
+it('edits amounts, grades and steps directly in the grid', function () {
+    Livewire::test(ViewSalaryScale::class, ['record' => $this->scale->id])
+        ->assertSet('stepCount', 9)
+        ->assertSet('rows.1.amounts.2', '2200')
+        ->set('rows.1.amounts.2', '2,250.50')
+        ->call('addGrade')
+        ->set('rows.3.grade', 'G4')
+        ->set('rows.3.amounts.0', '4000')
+        ->call('addStep')
+        ->set('rows.0.amounts.9', '1950')
+        ->call('saveGrid')
+        ->assertHasNoErrors()
+        ->assertNotified('Salary scale saved')
+        ->assertSet('stepCount', 10);
+
+    $scale = $this->scale->fresh();
+
+    expect($scale->amountFor('G2', 3))->toBe(2250.5)
+        ->and($scale->amountFor('G4', 1))->toBe(4000.0)
+        ->and($scale->amountFor('G4', 2))->toBeNull()
+        ->and($scale->amountFor('G1', 10))->toBe(1950.0)
+        ->and($scale->max_step)->toBe(10);
+});
+
+it('removes grades and steps and rejects bad cells', function () {
+    Livewire::test(ViewSalaryScale::class, ['record' => $this->scale->id])
+        ->call('removeGrade', 0)
+        ->call('removeStep')
+        ->set('rows.0.amounts.0', 'abc')
+        ->set('rows.1.grade', 'G2')
+        ->call('saveGrid')
+        ->assertHasErrors(['rows.0.amounts.0', 'rows.0.grade', 'rows.1.grade'])
+        ->set('rows.0.amounts.0', '2000')
+        ->set('rows.1.grade', 'G3')
+        ->call('saveGrid')
+        ->assertHasNoErrors();
+
+    $scale = $this->scale->fresh();
+
+    expect($scale->grades())->toBe(['G2', 'G3'])
+        ->and($scale->max_step)->toBe(8)
+        ->and($scale->amountFor('G2', 9))->toBeNull();
+});
+
+it('fills the grid from a block pasted from a spreadsheet', function () {
+    Livewire::test(ViewSalaryScale::class, ['record' => $this->scale->id])
+        ->call('pasteBlock', 2, -1, "G3\t3100\t3200\nG5\t5000\t5100\r\n")
+        ->assertSet('rows.2.amounts.0', '3100')
+        ->assertSet('rows.3.grade', 'G5')
+        ->assertSet('rows.3.amounts.1', '5100')
+        ->call('pasteBlock', 0, 8, "1900\t2000")
+        ->assertSet('stepCount', 10)
+        ->assertSet('rows.0.amounts.9', '2000')
+        ->call('saveGrid')
+        ->assertHasNoErrors();
+
+    expect($this->scale->fresh()->amountFor('G5', 2))->toBe(5100.0);
+});
+
+it('shows the grid read-only to people who cannot change scales', function () {
+    $hrRole = Role::create(['name' => 'HR Manager', 'guard_name' => 'web']);
+    foreach (['ViewAny:SalaryScale', 'View:SalaryScale'] as $permission) {
+        $hrRole->givePermissionTo(Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']));
+    }
+    $hr = User::factory()->create();
+    $hr->assignRole($hrRole);
+    $this->actingAs($hr);
+
+    Livewire::test(ViewSalaryScale::class, ['record' => $this->scale->id])
+        ->assertSuccessful()
+        ->assertSee('2,200.00')
+        ->assertDontSee('Save changes')
+        ->call('saveGrid')
+        ->assertForbidden();
+});
+
+it('pays a twelfth of the amount when the scale lists annual salaries', function () {
+    $annual = app(SalaryScaleService::class)->createScale(
+        ['name' => 'Annual 2027', 'effective_from' => '2027-01-01', 'currency_code' => 'XCD', 'amount_period' => ScaleAmountPeriod::Annual],
+        [['grade' => 'G2', 'step' => 3, 'amount' => 30000], ['grade' => 'G2', 'step' => 4, 'amount' => 31000]],
+    );
+
+    expect($this->service->applyDueRevisions(today()))->toBe(1)
+        ->and(currentPay($this->employee))->toBe([2500.0, 'G2', 3, '2027-01-01'])
+        ->and(SalaryScaleResource::amountLabel('G2', 4))
+        ->toBe('Monthly basic salary: EC$2,583.33 (EC$31,000.00 a year, Annual 2027)');
+
+    $this->service->processIncrements(today());
+
+    expect(currentPay($this->employee))->toBe([2583.33, 'G2', 4, '2027-01-01'])
+        ->and($annual->fresh()->amountFor('G2', 4))->toBe(31000.0);
 });
