@@ -86,3 +86,11 @@ it('returns holiday dates in a range for attendance', function () {
     expect(Holiday::datesBetween(Carbon::parse('2026-12-01'), Carbon::parse('2027-01-31')))
         ->toEqualCanonicalizing(['2026-12-25', '2027-01-01']);
 });
+
+it('always shows the bulk buttons, disabled until holidays are ticked', function () {
+    Livewire::test(ListHolidays::class)
+        ->assertSee('Copy to next year')
+        ->assertSee('Delete selected')
+        ->assertSeeHtml('x-bind:disabled="! getSelectedRecordsCount()"')
+        ->assertSeeHtml('x-show="true"');
+});
