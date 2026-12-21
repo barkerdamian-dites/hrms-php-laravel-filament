@@ -274,7 +274,7 @@ class EmployerResource extends Resource
                                                             $set('salary_grade', $grade);
                                                         }
                                                     })
-                                                    ->createOptionForm(PositionResource::form(Schema::make())->getComponents()),
+                                                    ->createOptionForm(PositionResource::fields(withAccess: false)),
                                                 Select::make('manager_id')
                                                     ->native(false)
                                                     ->label('Manager')
@@ -289,6 +289,16 @@ class EmployerResource extends Resource
                                                     ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('full_name', 'en'))
                                                     ->searchable()
                                                     ->preload(),
+                                                Select::make('user_id')
+                                                    ->label('System login')
+                                                    ->native(false)
+                                                    ->relationship('user', 'email')
+                                                    ->getOptionLabelFromRecordUsing(fn ($record): string => "{$record->name} ({$record->email})")
+                                                    ->searchable(['name', 'email'])
+                                                    ->preload()
+                                                    ->unique(ignoreRecord: true)
+                                                    ->validationMessages(['unique' => 'This login already belongs to another employee.'])
+                                                    ->helperText('Their admin login. It gets the system access of their position, and of any position they are acting in.'),
                                             ]),
                                     ]),
 

@@ -43,7 +43,9 @@ class TeamApprovals extends Page implements HasActions, HasSchemas, HasTable
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::manager()?->subordinates()->exists() ?? false;
+        $manager = static::manager();
+
+        return $manager !== null && Employer::whereIn('manager_id', [$manager->id, ...$manager->coveredEmployerIds()])->exists();
     }
 
     public static function getNavigationBadge(): ?string
@@ -74,10 +76,11 @@ class TeamApprovals extends Page implements HasActions, HasSchemas, HasTable
     {
         return EmploymentAction::query()
             ->where('status', EmploymentActionStatus::Pending)
+            ->where('employer_id', '!=', $manager->id)
             ->whereHas('approvals', fn (Builder $approvals) => $approvals
                 ->where('status', ApprovalStatus::Pending)
                 ->where('approver_type', ApproverType::DirectManager)
-                ->where('manager_employer_id', $manager->id)
+                ->whereIn('manager_employer_id', [$manager->id, ...$manager->coveredEmployerIds()])
                 ->whereRaw('step = (select min(a.step) from employment_action_approvals a where a.employment_action_id = employment_action_approvals.employment_action_id and a.status = ?)', [ApprovalStatus::Pending->value]));
     }
 

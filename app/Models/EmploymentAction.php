@@ -37,6 +37,7 @@ class EmploymentAction extends Model
         'to_ministry_id',
         'to_department_id',
         'to_position_id',
+        'acting_for_employer_id',
         'salary_structure_id',
         'currency_code',
         'basic_salary',
@@ -99,6 +100,12 @@ class EmploymentAction extends Model
     public function toPosition(): BelongsTo
     {
         return $this->belongsTo(Position::class, 'to_position_id');
+    }
+
+    /** Whose duties an acting appointment covers: approvals sent to them can also be decided by the acting employee. */
+    public function actingFor(): BelongsTo
+    {
+        return $this->belongsTo(Employer::class, 'acting_for_employer_id');
     }
 
     public function fromMinistry(): BelongsTo

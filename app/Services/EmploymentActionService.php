@@ -28,7 +28,7 @@ use LogicException;
  */
 class EmploymentActionService
 {
-    public function __construct(private SalaryScaleService $salaryScale) {}
+    public function __construct(private SalaryScaleService $salaryScale, private PositionAccessService $access) {}
 
     /**
      * Create the action and its approval steps from the matching workflow.
@@ -53,7 +53,7 @@ class EmploymentActionService
             $action = EmploymentAction::create([
                 ...collect($data)->only([
                     'reference_no', 'effective_from', 'effective_to', 'reason',
-                    'to_ministry_id', 'to_department_id', 'to_position_id',
+                    'to_ministry_id', 'to_department_id', 'to_position_id', 'acting_for_employer_id',
                     'salary_structure_id', 'currency_code', 'basic_salary', 'pay_percentage',
                     'salary_grade', 'salary_step',
                 ])->all(),
@@ -97,18 +97,26 @@ class EmploymentActionService
         }
 
         if ($actor instanceof Employer) {
+            if ($action->employer_id === $actor->id) {
+                return false;
+            }
+
             return $approval->approver_type === ApproverType::DirectManager
-                && $approval->manager_employer_id === $actor->id;
+                && in_array($approval->manager_employer_id, [$actor->id, ...$actor->coveredEmployerIds()], true);
         }
 
         if ($actor->hasRole(Utils::getSuperAdminName())) {
             return true;
         }
 
+        if ($actor->employer?->id === $action->employer_id) {
+            return false;
+        }
+
         return match ($approval->approver_type) {
             ApproverType::Role => $approval->role_id !== null && $actor->roles->contains('id', $approval->role_id),
-            ApproverType::User => $approval->user_id === $actor->id,
-            ApproverType::DirectManager => false,
+            ApproverType::User => in_array($approval->user_id, $actor->coveredUserIds(), true),
+            ApproverType::DirectManager => in_array($approval->manager_employer_id, $actor->managerEmployerIds(), true),
         };
     }
 
@@ -257,6 +265,8 @@ class EmploymentActionService
             $action->applied_at = now();
             $action->save();
         });
+
+        $this->access->syncEmployer($action->employer()->firstOrFail());
     }
 
     private function applyReassignment(EmploymentAction $action, Employer $employer): void
@@ -267,33 +277,70 @@ class EmploymentActionService
             'position_id' => $action->to_position_id,
         ]));
 
+        $template = $action->toPosition?->salary_structure_id;
+
         if ($action->salary_grade !== null && $action->salary_step !== null) {
             $this->salaryScale->place($employer, $action->salary_grade, $action->salary_step, $action->effective_from, CompensationReason::EmploymentAction);
+
+            if ($template) {
+                $this->compensationOn($employer->refresh(), $action->effective_from)?->update(['salary_structure_id' => $template]);
+            }
 
             return;
         }
 
         if ($action->basic_salary !== null && $action->salary_structure_id) {
             $employer->update(['pay_basis' => PayBasis::Contract, 'salary_grade' => null, 'salary_step' => null]);
-            $this->addCompensation($employer, $action->salary_structure_id, $action->currency_code, (float) $action->basic_salary, $action->effective_from);
+            $this->addCompensation($employer, $template ?? $action->salary_structure_id, $action->currency_code, (float) $action->basic_salary, $action->effective_from);
+
+            return;
         }
+
+        $this->switchPayTemplate($employer, $template, $action->effective_from);
     }
 
+    /**
+     * Acting pay: the acting position's grade (or the amount entered) with that position's allowances,
+     * for the acting period only.
+     */
     private function applyActing(EmploymentAction $action, Employer $employer): void
     {
         if ($action->to_position_id) {
             $employer->update(['position_id' => $action->to_position_id]);
         }
 
+        $template = $action->toPosition?->salary_structure_id;
+
         if ($action->salary_grade !== null && $action->salary_step !== null) {
-            $this->salaryScale->payScaleAmount($employer, $action->salary_grade, $action->salary_step, $action->effective_from, CompensationReason::EmploymentAction, $action->effective_to);
+            $this->salaryScale->payScaleAmount($employer, $action->salary_grade, $action->salary_step, $action->effective_from, CompensationReason::EmploymentAction, $action->effective_to, $template);
 
             return;
         }
 
-        if ($action->basic_salary !== null && $action->salary_structure_id) {
-            $this->addCompensation($employer, $action->salary_structure_id, $action->currency_code, (float) $action->basic_salary, $action->effective_from, $action->effective_to);
+        if ($action->basic_salary !== null && ($template ?? $action->salary_structure_id)) {
+            $this->addCompensation($employer, $template ?? $action->salary_structure_id, $action->currency_code, (float) $action->basic_salary, $action->effective_from, $action->effective_to);
+
+            return;
         }
+
+        $this->switchPayTemplate($employer, $template, $action->effective_from, $action->effective_to);
+    }
+
+    /** Keep the basic salary but pay the position's allowances, when no new salary was given. */
+    private function switchPayTemplate(Employer $employer, ?int $template, CarbonInterface $from, ?CarbonInterface $to = null): void
+    {
+        $current = $template ? $this->compensationOn($employer, $from) : null;
+
+        if (! $current || (int) $current->salary_structure_id === $template) {
+            return;
+        }
+
+        $this->addCompensation($employer, $template, $current->currency_code, (float) $current->basic_salary, $from, $to)
+            ->update(array_filter([
+                'salary_scale_id' => $current->salary_scale_id,
+                'salary_grade' => $current->salary_grade,
+                'salary_step' => $current->salary_step,
+            ], fn ($value): bool => $value !== null));
     }
 
     private function applySuspension(EmploymentAction $action, Employer $employer, ?EmployerCompensation $previousCompensation): void
@@ -341,7 +388,7 @@ class EmploymentActionService
 
             $previous = $action->previous_compensation_id ? EmployerCompensation::find($action->previous_compensation_id) : null;
             $payChanged = $action->type === EmploymentActionType::Acting
-                ? $action->basic_salary !== null || $action->salary_grade !== null
+                ? $action->basic_salary !== null || $action->salary_grade !== null || $this->compensationOn($employer, $action->effective_from)?->id !== $action->previous_compensation_id
                 : ($action->pay_percentage ?? 100) < 100;
 
             if ($previous && $payChanged) {
@@ -355,6 +402,8 @@ class EmploymentActionService
                 'reverted_at' => now(),
             ]);
         });
+
+        $this->access->syncEmployer($action->employer()->firstOrFail());
     }
 
     /**
