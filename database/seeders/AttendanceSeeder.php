@@ -61,11 +61,7 @@ class AttendanceSeeder extends Seeder
     /** @param array<int, int> $devices */
     private function seedEvents(array $devices): void
     {
-        $holidaysByMinistry = Holiday::where('is_working_day_override', false)
-            ->get()
-            ->groupBy('ministry_id')
-            ->map(fn ($rows) => $rows->pluck('date')->map(fn ($d) => $d->format('Y-m-d'))->all())
-            ->all();
+        $holidays = Holiday::pluck('date')->map(fn ($d) => $d->format('Y-m-d'))->all();
 
         $employers = Employer::with('employerShifts.shift')->get();
         $serials = [];
@@ -80,7 +76,6 @@ class AttendanceSeeder extends Seeder
             }
 
             $deviceId = $devices[$employer->ministry_id] ?? null;
-            $holidays = $holidaysByMinistry[$employer->ministry_id] ?? [];
             $code = 'EMP-'.str_pad((string) $employer->id, 4, '0', STR_PAD_LEFT);
 
             for ($back = self::DAYS_OF_HISTORY; $back >= 1; $back--) {

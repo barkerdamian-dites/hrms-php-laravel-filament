@@ -14,7 +14,6 @@ use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Carbon\Carbon;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Collection;
 use UnitEnum;
 
 class AttendanceCalendar extends Page
@@ -138,7 +137,6 @@ class AttendanceCalendar extends Page
         }
 
         $employerIds = $employers->pluck('id')->all();
-        $ministryIds = $employers->pluck('ministry_id')->filter()->unique()->all();
 
         // One query each — grouped/expanded in memory to avoid N+1 per day.
         $eventsByEmployer = AttendanceEvent::whereIn('employer_id', $employerIds)
@@ -148,13 +146,8 @@ class AttendanceCalendar extends Page
             ->get()
             ->groupBy('employer_id');
 
-        // Holidays are ministry-level. NOTE: mirrors AttendanceReport — every Holiday
-        // row in range counts as a holiday (is_working_day_override is ignored here).
-        $holidaysByMinistry = Holiday::whereIn('ministry_id', $ministryIds)
-            ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
-            ->get()
-            ->groupBy('ministry_id')
-            ->map(fn (Collection $g) => $g->map(fn ($h) => $h->date->format('Y-m-d'))->all());
+        // Holidays apply to every government worker.
+        $holidays = Holiday::datesBetween($from, $to);
 
         $leaveByEmployer = LeaveRequest::whereIn('employer_id', $employerIds)
             ->where('status', LeaveRequestStatus::FinalApproved->value)
@@ -176,7 +169,6 @@ class AttendanceCalendar extends Page
                 ->first()?->shift;
 
             $workingDow = $shift?->days_of_week ?: [1, 2, 3, 4, 5, 6, 7];
-            $holidays = $holidaysByMinistry[$employer->ministry_id] ?? [];
 
             $eventsByDay = ($eventsByEmployer[$employer->id] ?? collect())
                 ->groupBy(fn ($e) => $e->event_at->format('Y-m-d'));
