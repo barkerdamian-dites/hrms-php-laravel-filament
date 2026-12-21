@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\DefaultManagerService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -27,9 +28,25 @@ class Position extends Model
         'name',
         'default_salary_grade',
         'salary_structure_id',
+        'reports_to_position_id',
         'created_by',
         'updated_by',
     ];
+
+    /** The position this one reports to: its holder is the default manager of this position's holders. */
+    public function reportsTo(): BelongsTo
+    {
+        return $this->belongsTo(Position::class, 'reports_to_position_id');
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (Position $position): void {
+            if ($position->wasChanged('reports_to_position_id') || ($position->wasRecentlyCreated && $position->reports_to_position_id)) {
+                app(DefaultManagerService::class)->syncAll();
+            }
+        });
+    }
 
     /** Pay template (allowances and deductions) for whoever holds or acts in this position. */
     public function salaryStructure(): BelongsTo

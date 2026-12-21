@@ -82,6 +82,23 @@ class OrganizationSeeder extends Seeder
             Position::create(['name' => $name]);
         }
 
+        $this->setDefaultManagers([
+            'HR Manager' => 'General Manager',
+            'Chief Accountant' => 'General Manager',
+            'IT Manager' => 'General Manager',
+            'Operations Manager' => 'General Manager',
+            'Legal Advisor' => 'General Manager',
+            'HR Officer' => 'HR Manager',
+            'Accountant' => 'Chief Accountant',
+            'Software Engineer' => 'IT Manager',
+            'Network Administrator' => 'IT Manager',
+            'Sales Representative' => 'Operations Manager',
+            'Marketing Specialist' => 'Operations Manager',
+            'Warehouse Supervisor' => 'Operations Manager',
+            'Customer Support Agent' => 'Operations Manager',
+            'Driver' => 'Operations Manager',
+        ]);
+
         // Codes must match the badge colours in EmployerResource::table(),
         // which treats employment status as a lifecycle state.
         $statuses = [
@@ -94,6 +111,20 @@ class OrganizationSeeder extends Seeder
 
         foreach ($statuses as $status) {
             EmploymentStatus::create($status);
+        }
+    }
+
+    /**
+     * Who each position reports to by default, by English name.
+     *
+     * @param  array<string, string>  $reportsTo
+     */
+    private function setDefaultManagers(array $reportsTo): void
+    {
+        $ids = Position::all()->mapWithKeys(fn (Position $position): array => [$position->getTranslation('name', 'en') => $position->id]);
+
+        foreach ($reportsTo as $position => $manager) {
+            Position::whereKey($ids[$position] ?? 0)->update(['reports_to_position_id' => $ids[$manager] ?? null]);
         }
     }
 }

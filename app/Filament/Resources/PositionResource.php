@@ -7,6 +7,7 @@ use App\Filament\Resources\PositionResource\Pages;
 use App\Models\Position;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Support\Utils;
+use Closure;
 use Filament\Actions;
 use Filament\Forms\Components\Select;
 use Filament\Resources\Resource;
@@ -43,6 +44,17 @@ class PositionResource extends Resource
     {
         return array_values(array_filter([
             static::translatableTabs('name', 'Position Name', required: true),
+            Select::make('reports_to_position_id')
+                ->label('Reports to (default manager)')
+                ->native(false)
+                ->searchable()
+                ->options(fn (?Model $record): array => Position::query()->when($record instanceof Position, fn (Builder $query) => $query->whereKeyNot($record->id))->get()->mapWithKeys(fn (Position $position): array => [$position->id => $position->getTranslation('name', 'en')])->sort()->all())
+                ->rules([fn (?Model $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                    if ($record instanceof Position && $value && static::wouldLoop($record->id, (int) $value)) {
+                        $fail('That position already reports up to this one.');
+                    }
+                }])
+                ->helperText('Whoever holds that position in the same department (or ministry) becomes the default manager of people in this position, e.g. Deputy Director → Director, Director → Permanent Secretary. If it is vacant, the next position up is used. Each employee\'s manager can still be chosen by hand.'),
             Select::make('default_salary_grade')
                 ->label('Default salary grade')
                 ->native(false)
@@ -65,6 +77,22 @@ class PositionResource extends Resource
         ], fn ($field): bool => $withAccess || ! ($field instanceof Select && $field->getName() === 'roles')));
     }
 
+    /** True when making the position report to the other would create a loop. */
+    public static function wouldLoop(int $positionId, int $reportsToId): bool
+    {
+        $seen = [];
+
+        for ($current = $reportsToId; $current && ! in_array($current, $seen, true); $current = Position::whereKey($current)->value('reports_to_position_id')) {
+            if ($current === $positionId) {
+                return true;
+            }
+
+            $seen[] = $current;
+        }
+
+        return false;
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -75,6 +103,10 @@ class PositionResource extends Resource
                     ->formatStateUsing(fn ($record) => $record->getTranslation('name', 'en'))
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('reportsTo.name')
+                    ->label('Reports to')
+                    ->formatStateUsing(fn (Position $record): ?string => $record->reportsTo?->getTranslation('name', 'en'))
+                    ->placeholder('—'),
                 TextColumn::make('default_salary_grade')
                     ->label('Default grade')
                     ->placeholder('—')
