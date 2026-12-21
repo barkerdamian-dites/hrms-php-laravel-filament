@@ -110,6 +110,7 @@
                                 <li>
                                     @include('filament.pages.organization-chart.unit-column', [
                                         'unit' => $governorOffice,
+                                        'ministryLevel' => $ministryStaff->get($governorOffice->id, collect()),
                                         'heading' => 'Office of the Governor',
                                         'subheading' => 'Departments reporting directly to the Governor',
                                         'isGovernorOffice' => true,
@@ -120,6 +121,7 @@
                                     <li wire:key="ministry-{{ $ministry->id }}">
                                         @include('filament.pages.organization-chart.unit-column', [
                                             'unit' => $ministry,
+                                            'ministryLevel' => $ministryStaff->get($ministry->id, collect()),
                                             'heading' => $ministry->displayName(),
                                             'subheading' => null,
                                             'isGovernorOffice' => false,

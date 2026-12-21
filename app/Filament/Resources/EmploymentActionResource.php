@@ -105,7 +105,8 @@ class EmploymentActionResource extends Resource
                             ->visible(fn (EmploymentAction $record): bool => $record->to_ministry_id !== null),
                         TextEntry::make('toDepartment.name')->label('New department')
                             ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->toDepartment?->displayName())
-                            ->visible(fn (EmploymentAction $record): bool => $record->to_department_id !== null),
+                            ->visible(fn (EmploymentAction $record): bool => $record->to_department_id !== null || $record->to_ministry_id !== null)
+                            ->placeholder('None: directly under the ministry'),
                         TextEntry::make('toPosition.name')->label(fn (EmploymentAction $record): string => $record->type === EmploymentActionType::Acting ? 'Acting as' : 'New position')
                             ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->toPosition?->getTranslation('name', 'en'))
                             ->visible(fn (EmploymentAction $record): bool => $record->to_position_id !== null),
@@ -326,8 +327,9 @@ class EmploymentActionResource extends Resource
                     Select::make('to_department_id')
                         ->label('Department')
                         ->visible($type === EmploymentActionType::Transfer)
-                        ->required($type === EmploymentActionType::Transfer)
                         ->native(false)
+                        ->placeholder('None: directly under the ministry')
+                        ->helperText('Leave empty for posts that sit directly under the ministry or the Governor\'s Office, e.g. a Permanent Secretary or Minister.')
                         ->options(fn (Get $get): array => Department::where('ministry_id', $get('to_ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all()),
                     Select::make('to_position_id')
                         ->label($type === EmploymentActionType::Acting ? 'Acting as' : 'New position')

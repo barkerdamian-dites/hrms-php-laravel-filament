@@ -36,6 +36,10 @@ class TeamChart extends Page
     #[Url]
     public ?int $department = null;
 
+    /** Only the staff directly under the ministry, not in any department. */
+    #[Url]
+    public bool $office = false;
+
     public static function canAccess(): bool
     {
         return Gate::allows('viewAny', Employer::class);
@@ -55,9 +59,11 @@ class TeamChart extends Page
     {
         $unit = $this->scopeUnit();
 
-        return $unit instanceof Department
-            ? 'Department of '.$unit->ministry?->displayName().' · reporting lines'
-            : ($unit?->is_governor_office ? 'Governor\'s Office' : 'Ministry').' · reporting lines';
+        return match (true) {
+            $unit instanceof Department => 'Department of '.$unit->ministry?->displayName().' · reporting lines',
+            $this->office => ($unit?->is_governor_office ? 'Governor\'s Office staff' : 'Ministry office').' · staff not in a department',
+            default => ($unit?->is_governor_office ? 'Governor\'s Office' : 'Ministry').' · reporting lines',
+        };
     }
 
     /**
@@ -93,7 +99,8 @@ class TeamChart extends Page
         return Employer::query()
             ->when($this->department, fn ($query) => $query->where('department_id', $this->department))
             ->when(! $this->department, fn ($query) => $query->where('ministry_id', $this->ministry))
-            ->with(['position', 'department', 'employmentStatus', 'activeActing.toPosition', 'manager'])
+            ->when(! $this->department && $this->office, fn ($query) => $query->whereNull('department_id'))
+            ->with(['position', 'department', 'ministry', 'employmentStatus', 'activeActing.toPosition', 'manager'])
             ->orderBy('full_name->en')
             ->get();
     }
@@ -115,6 +122,8 @@ class TeamChart extends Page
             'roots' => $childrenByManager->get('root', collect()),
             'childrenByManager' => $childrenByManager,
             'departments' => $unit instanceof Ministry ? $unit->departments()->withCount('employers')->orderBy('name->en')->get() : collect(),
+            'office' => $this->office,
+            'officeCount' => $unit instanceof Ministry ? $unit->employers()->whereNull('department_id')->count() : 0,
             'totals' => [
                 'employees' => $employees->count(),
                 'managers' => $childrenByManager->keys()->reject(fn ($key) => $key === 'root')->count(),

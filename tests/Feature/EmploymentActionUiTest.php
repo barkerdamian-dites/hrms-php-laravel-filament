@@ -16,6 +16,7 @@ use App\Filament\Resources\EmploymentActionResource\RelationManagers\ApprovalsRe
 use App\Models\ApprovalWorkflow;
 use App\Models\Department;
 use App\Models\Employer;
+use App\Models\Ministry;
 use App\Models\EmploymentAction;
 use App\Models\EmploymentStatus;
 use App\Models\Position;
@@ -253,4 +254,53 @@ it('changes a manager by dragging and refuses loops', function () {
         ->callAction(TestAction::make('changeManager')->arguments(['employee' => $this->employee->id, 'manager' => null]));
 
     expect($this->employee->fresh()->manager_id)->toBeNull();
+});
+
+it('requests a transfer to a post directly under a ministry, with no department', function () {
+    managerThenAdminWorkflow(EmploymentActionType::Transfer);
+    $ministry = Ministry::factory()->create();
+
+    compensationsTable()
+        ->callAction(TestAction::make('request_transfer')->table(), [
+            'to_ministry_id' => $ministry->id,
+            'to_department_id' => null,
+        ])
+        ->assertHasNoFormErrors();
+
+    expect(EmploymentAction::sole())->to_ministry_id->toBe($ministry->id)->to_department_id->toBeNull();
+});
+
+it('shows staff directly under a ministry on the organization and team charts', function () {
+    $ministry = $this->department->ministry;
+    $secretary = Employer::create([
+        'full_name' => ['en' => 'Pat Secretary'],
+        'genre' => 'female',
+        'email' => 'pat@example.com',
+        'phone_number_1' => '+964 7512345678',
+        'date_of_birth' => '1980-01-01',
+        'marital_status' => 'single',
+        'emergency_contact' => [],
+        'department_id' => null,
+        'ministry_id' => $ministry->id,
+        'position_id' => Position::create(['name' => ['en' => 'Permanent Secretary']])->id,
+        'employment_status_id' => EmploymentStatus::where('code', 'active')->value('id'),
+        'hire_date' => '2020-01-01',
+    ]);
+    $this->manager->update(['manager_id' => $secretary->id, 'manager_set_manually' => true]);
+
+    Livewire::test(OrganizationChart::class)
+        ->assertSee('Ministry office')
+        ->assertSee('Pat Secretary')
+        ->assertSee(TeamChart::getUrl(['ministry' => $ministry->id, 'office' => 1]));
+
+    Livewire::withQueryParams(['ministry' => $ministry->id, 'office' => 1])
+        ->test(TeamChart::class)
+        ->assertSee('Pat Secretary')
+        ->assertDontSee('Mona Manager');
+
+    Livewire::withQueryParams(['ministry' => $ministry->id])
+        ->test(TeamChart::class)
+        ->assertSee('Pat Secretary')
+        ->assertSee('Mona Manager')
+        ->assertSee('Ministry office');
 });

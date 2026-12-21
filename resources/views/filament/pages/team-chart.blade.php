@@ -61,13 +61,23 @@
             </div>
         </div>
 
-        {{-- A ministry's departments, to jump into one --}}
-        @if ($departments->isNotEmpty())
+        {{-- Jump between the whole ministry, its own office (staff not in a department) and its departments --}}
+        @if ($departments->isNotEmpty() || $officeCount > 0)
+            @php
+                $pill = 'rounded-full px-3 py-1 text-xs font-medium ring-1 transition';
+                $idle = 'bg-white text-gray-700 ring-gray-950/10 hover:bg-primary-50 hover:text-primary-700 hover:ring-primary-400 dark:bg-gray-900 dark:text-gray-200 dark:ring-white/10 dark:hover:bg-primary-500/10';
+                $current = 'bg-primary-600 text-white ring-primary-600';
+            @endphp
             <div class="flex flex-wrap items-center gap-2 text-sm">
-                <span class="text-gray-500 dark:text-gray-400">Departments:</span>
+                <span class="text-gray-500 dark:text-gray-400">Show:</span>
+                <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $unit->id]) }}" wire:navigate class="{{ $pill }} {{ $office ? $idle : $current }}">Whole {{ $unit->is_governor_office ? 'office' : 'ministry' }}</a>
+                @if ($officeCount > 0)
+                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $unit->id, 'office' => 1]) }}" wire:navigate class="{{ $pill }} {{ $office ? $current : $idle }}">
+                        {{ $unit->is_governor_office ? 'Governor\'s Office staff' : 'Ministry office' }} <span @class(['text-gray-400' => ! $office, 'text-primary-100' => $office])>· {{ $officeCount }}</span>
+                    </a>
+                @endif
                 @foreach ($departments as $dept)
-                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['department' => $dept->id]) }}" wire:navigate
-                       class="rounded-full bg-white px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-950/10 transition hover:bg-primary-50 hover:text-primary-700 hover:ring-primary-400 dark:bg-gray-900 dark:text-gray-200 dark:ring-white/10 dark:hover:bg-primary-500/10">
+                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['department' => $dept->id]) }}" wire:navigate class="{{ $pill }} {{ $idle }}">
                         {{ $dept->displayName() }} <span class="text-gray-400">· {{ $dept->employers_count }}</span>
                     </a>
                 @endforeach

@@ -271,11 +271,11 @@ class EmploymentActionService
 
     private function applyReassignment(EmploymentAction $action, Employer $employer): void
     {
-        $employer->update(array_filter([
-            'ministry_id' => $action->to_ministry_id,
-            'department_id' => $action->to_department_id,
-            'position_id' => $action->to_position_id,
-        ]));
+        $employer->update([
+            ...array_filter(['ministry_id' => $action->to_ministry_id, 'position_id' => $action->to_position_id]),
+            // A transfer always sets the department: none means the post sits directly under the ministry.
+            ...($action->to_ministry_id !== null ? ['department_id' => $action->to_department_id] : []),
+        ]);
 
         $template = $action->toPosition?->salary_structure_id;
 
