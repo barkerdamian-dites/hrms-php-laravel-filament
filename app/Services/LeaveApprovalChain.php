@@ -7,6 +7,7 @@ use App\Enums\EmploymentActionType;
 use App\Models\Department;
 use App\Models\Employer;
 use App\Models\EmploymentAction;
+use App\Models\LeavePolicy;
 use App\Models\Ministry;
 use App\Models\Position;
 use App\Settings\LeaveApprovalSettings;
@@ -22,8 +23,9 @@ use Spatie\Permission\Models\Role;
  * acting for them) or ['type' => 'role', 'role_id'] (any login with that role, e.g. HR).
  *
  * By default the chain follows the chain of command: the direct manager, then each manager above them who is still
- * in the employee's department (or ministry when they have no department), then the final approver from
- * Leave Approval Settings. An employee's chain can be replaced with their own list of steps.
+ * in the employee's department (or ministry when they have no department), ending with the head of that unit.
+ * An employee's chain can be replaced with their own list of steps. The leave policy then adds its final approver
+ * (or none), and when nobody can give the top approval the request goes to the fallback approver from settings.
  */
 class LeaveApprovalChain
 {
@@ -32,6 +34,13 @@ class LeaveApprovalChain
     public const TYPE_EMPLOYEE = 'employee';
 
     public const TYPE_ROLE = 'role';
+
+    /** Stages of a request's steps: the employee's chain, the leave policy's final approver, and the fallback. */
+    public const STAGE_CHAIN = 'chain';
+
+    public const STAGE_FINAL = 'final';
+
+    public const STAGE_FALLBACK = 'fallback';
 
     /** Statuses whose holders cannot approve anything. */
     private const INACTIVE_STATUS_CODES = ['terminated', 'suspended'];
@@ -54,7 +63,7 @@ class LeaveApprovalChain
     }
 
     /**
-     * Managers up to the head of the employee's unit, then the final approver.
+     * Managers up to the head of the employee's unit.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -76,11 +85,78 @@ class LeaveApprovalChain
             $manager = $manager->manager;
         }
 
-        if ($finalRoleId = $this->finalRoleId()) {
-            $steps[] = ['type' => self::TYPE_ROLE, 'role_id' => $finalRoleId];
+        return $steps;
+    }
+
+    /**
+     * Every step a request of this policy goes through: the employee's chain, the policy's final approver, and the
+     * fallback approver when nobody could give the top approval (a vacant head, nobody with the role, no manager).
+     * A step nobody can approve is marked so it is skipped; the fallback makes sure leave is never approved
+     * just because nobody was there to decide it.
+     *
+     * @return array<int, array{step: array<string, mixed>, stage: string, approvable: bool}>
+     */
+    public function planFor(Employer $employee, ?LeavePolicy $policy): array
+    {
+        $plan = array_map(fn (array $step): array => ['step' => $step, 'stage' => self::STAGE_CHAIN], $this->for($employee));
+
+        $final = $policy?->finalStepFor($employee);
+
+        if ($final && ! $this->sameApprover($final, end($plan)['step'] ?? null)) {
+            $plan[] = ['step' => $final, 'stage' => self::STAGE_FINAL];
         }
 
-        return $steps;
+        $plan = array_map(fn (array $entry): array => [...$entry, 'approvable' => $this->canBeApproved($entry['step'], $employee)], $plan);
+
+        $last = end($plan);
+
+        if ($last === false || ! $last['approvable']) {
+            $fallback = ($roleId = $this->fallbackRoleId()) ? ['type' => self::TYPE_ROLE, 'role_id' => $roleId] : null;
+
+            if ($fallback && ! $this->sameApprover($fallback, $last['step'] ?? null)) {
+                $plan[] = ['step' => $fallback, 'stage' => self::STAGE_FALLBACK, 'approvable' => true];
+            } elseif ($last !== false) {
+                // No fallback to hand it to: keep the top step open for a super admin rather than approve unseen.
+                $plan[array_key_last($plan)]['approvable'] = true;
+            }
+        }
+
+        return $plan;
+    }
+
+    /**
+     * Whether anyone other than the employee can decide the step right now.
+     *
+     * @param  array<string, mixed>  $step
+     */
+    public function canBeApproved(array $step, ?Employer $employee = null): bool
+    {
+        if (($step['type'] ?? null) === self::TYPE_ROLE) {
+            $role = Role::find($step['role_id'] ?? 0);
+
+            return $role !== null && $role->users()->when($employee?->user_id, fn ($query, $userId) => $query->whereKeyNot($userId))->exists();
+        }
+
+        return $this->approversFor($step)->reject(fn (Employer $person): bool => $person->id === $employee?->id)->isNotEmpty();
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     * @param  array<string, mixed>|null  $other
+     */
+    private function sameApprover(array $step, ?array $other): bool
+    {
+        if ($other === null || ($step['type'] ?? null) !== ($other['type'] ?? null)) {
+            return false;
+        }
+
+        return match ($step['type']) {
+            self::TYPE_ROLE => (int) $step['role_id'] === (int) ($other['role_id'] ?? 0),
+            self::TYPE_EMPLOYEE => (int) $step['employer_id'] === (int) ($other['employer_id'] ?? 0),
+            default => (int) $step['position_id'] === (int) ($other['position_id'] ?? 0)
+                && (int) ($step['department_id'] ?? 0) === (int) ($other['department_id'] ?? 0)
+                && (int) ($step['ministry_id'] ?? 0) === (int) ($other['ministry_id'] ?? 0),
+        };
     }
 
     /**
@@ -181,11 +257,13 @@ class LeaveApprovalChain
         if ($type === self::TYPE_ROLE) {
             $role = Role::find($step['role_id'] ?? 0);
 
+            $hasMembers = $role?->users()->exists() ?? false;
+
             return [
                 'title' => $role ? Str::headline($role->name) : 'Role no longer exists',
-                'unit' => 'Anyone with this role',
+                'unit' => $hasMembers ? 'Anyone with this role' : 'Nobody has this role',
                 'people' => [],
-                'missing' => $role === null,
+                'missing' => ! $hasMembers,
             ];
         }
 
@@ -211,9 +289,9 @@ class LeaveApprovalChain
         ];
     }
 
-    public function finalRoleId(): ?int
+    public function fallbackRoleId(): ?int
     {
-        return $this->settings->final_role_id ?? $this->settings->hr_role_id;
+        return $this->settings->fallback_role_id;
     }
 
     /** @param  array<string, mixed>  $step */

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\EmployerResource;
 
 use App\Models\Department;
 use App\Models\Employer;
+use App\Models\LeavePolicy;
 use App\Models\Ministry;
 use App\Models\Position;
 use App\Services\LeaveApprovalChain;
@@ -37,7 +38,7 @@ class LeaveApprovalChainTab
             ->schema([
                 Section::make('Leave approval chain')
                     ->key('leaveApprovalChain')
-                    ->description('Who approves this employee\'s leave, in order. Steps set by position follow whoever holds the position, so acting appointments are covered automatically.')
+                    ->description('Who approves this employee\'s leave, in order: their own chain, then the final approval set on each leave policy. Steps set by position follow whoever holds the position, so acting appointments are covered automatically.')
                     ->headerActions([static::editAction(), static::resetAction()])
                     ->schema([
                         View::make('filament.forms.leave-approval-chain')
@@ -47,20 +48,51 @@ class LeaveApprovalChainTab
     }
 
     /**
-     * @return array{employee: string, custom: bool, steps: array<int, array<string, mixed>>}
+     * The employee's chain, then what each leave type adds after it, and who steps in when nobody can approve.
+     *
+     * @return array{employee: string, custom: bool, steps: array<int, array<string, mixed>>, finals: array<int, array{title: string, unit: ?string, people: array<int, string>, missing: bool, types: array<int, string>, kind: string}>, fallback: ?string}
      */
     public static function diagram(?Employer $employee): array
     {
         if (! $employee) {
-            return ['employee' => '', 'custom' => false, 'steps' => []];
+            return ['employee' => '', 'custom' => false, 'steps' => [], 'finals' => [], 'fallback' => null];
         }
 
         $chain = app(LeaveApprovalChain::class);
+        $steps = $chain->for($employee);
+
+        $finals = LeavePolicy::forMinistry($employee->ministry_id)
+            ->load('leaveType')
+            ->groupBy(function (LeavePolicy $policy) use ($employee): string {
+                $final = $policy->finalStepFor($employee);
+
+                return match (true) {
+                    ! $policy->requires_approval => 'none',
+                    $final === null => 'head',
+                    default => json_encode($final),
+                };
+            })
+            ->map(function ($policies, string $key) use ($chain): array {
+                $types = $policies->map(fn (LeavePolicy $policy): string => $policy->leaveType?->getTranslation('name', 'en') ?? 'Leave')->sort()->values()->all();
+
+                return match ($key) {
+                    'none' => ['kind' => 'none', 'title' => 'No approval needed', 'unit' => 'Approved as soon as it is submitted', 'people' => [], 'missing' => false, 'types' => $types],
+                    'head' => ['kind' => 'head', 'title' => 'Stops at the head of the unit', 'unit' => 'No further approval', 'people' => [], 'missing' => false, 'types' => $types],
+                    default => ['kind' => json_decode($key, true)['type'], ...$chain->describe(json_decode($key, true)), 'types' => $types],
+                };
+            })
+            ->sortBy(fn (array $final): int => ['head' => 0, 'role' => 1, 'position' => 1, 'none' => 2][$final['kind']] ?? 1)
+            ->values()
+            ->all();
+
+        $fallback = ($roleId = $chain->fallbackRoleId()) ? $chain->describe(['type' => LeaveApprovalChain::TYPE_ROLE, 'role_id' => $roleId])['title'] : null;
 
         return [
             'employee' => $employee->getTranslation('full_name', 'en'),
             'custom' => $chain->isCustom($employee),
-            'steps' => array_map(fn (array $step): array => ['type' => $step['type'], ...$chain->describe($step)], $chain->for($employee)),
+            'steps' => array_map(fn (array $step): array => ['type' => $step['type'], ...$chain->describe($step)], $steps),
+            'finals' => $finals,
+            'fallback' => $fallback,
         ];
     }
 
@@ -71,7 +103,7 @@ class LeaveApprovalChainTab
             ->icon(Heroicon::PencilSquare)
             ->visible(fn (string $operation): bool => $operation === 'edit')
             ->modalHeading('Edit leave approval chain')
-            ->modalDescription('Add, remove or drag steps into order. Choose a position so whoever holds it (or acts in it) approves, a person by name, or a role such as HR.')
+            ->modalDescription('Add, remove or drag steps into order. Choose a position so whoever holds it (or acts in it) approves, a person by name, or a role. The final approver for each leave type (e.g. HR) is added after these steps automatically, from the leave policy.')
             ->modalWidth('4xl')
             ->modalSubmitActionLabel('Save chain')
             ->fillForm(fn (Employer $record): array => ['steps' => app(LeaveApprovalChain::class)->for($record)])
@@ -101,7 +133,7 @@ class LeaveApprovalChainTab
             ->visible(fn (string $operation, ?Employer $record): bool => $operation === 'edit' && $record?->leave_approval_chain !== null)
             ->requiresConfirmation()
             ->modalHeading('Go back to the default chain?')
-            ->modalDescription('The chain will follow the chain of command again: the employee\'s managers up to the head of their unit, then the final approver.')
+            ->modalDescription('The chain will follow the chain of command again: the employee\'s managers up to the head of their unit.')
             ->action(function (Employer $record): void {
                 $record->update(['leave_approval_chain' => null]);
 

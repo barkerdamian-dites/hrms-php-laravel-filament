@@ -10,7 +10,6 @@ use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
 use App\Models\LeaveRequestApproval;
 use App\Models\User;
-use App\Settings\LeaveApprovalSettings;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -24,10 +23,7 @@ use Spatie\Permission\Models\Role;
  */
 class LeaveApprovalService
 {
-    public function __construct(
-        private LeaveApprovalSettings $settings,
-        private LeaveApprovalChain $chain,
-    ) {}
+    public function __construct(private LeaveApprovalChain $chain) {}
 
     /** Create the approval steps for a submitted request, or approve it at once when it needs no approval. */
     public function start(LeaveRequest $request): void
@@ -38,19 +34,19 @@ class LeaveApprovalService
 
         $employee = $request->employer;
         $policy = $request->policy ?? LeavePolicy::resolveFor($employee?->ministry_id, $request->leave_type_id);
-        $steps = $employee && ($policy?->requires_approval ?? true) ? $this->chain->for($employee) : [];
+        $plan = $employee && ($policy?->requires_approval ?? true) ? $this->chain->planFor($employee, $policy) : [];
 
-        DB::transaction(function () use ($request, $steps, $employee): void {
-            foreach (array_values($steps) as $index => $step) {
+        DB::transaction(function () use ($request, $plan): void {
+            foreach ($plan as $index => ['step' => $step, 'stage' => $stage, 'approvable' => $approvable]) {
                 $type = $step['type'] ?? null;
-                $approvers = $this->chain->approversFor($step)->reject(fn (Employer $person): bool => $person->id === $employee->id);
-                $nobody = $type !== LeaveApprovalChain::TYPE_ROLE && $approvers->isEmpty();
+                $nobody = ! $approvable;
                 $description = $this->chain->describe($step);
 
                 $request->approvals()->create([
                     'step' => $index + 1,
-                    'name' => $description['title'].($description['unit'] && $type === LeaveApprovalChain::TYPE_POSITION ? ' · '.$description['unit'] : ''),
-                    'role' => $type === LeaveApprovalChain::TYPE_ROLE ? ApprovalRole::Final : ApprovalRole::Manager,
+                    'name' => $description['title'].($description['unit'] && $type === LeaveApprovalChain::TYPE_POSITION ? ' · '.$description['unit'] : '')
+                        .($stage === LeaveApprovalChain::STAGE_FALLBACK ? ' (nobody else could approve)' : ''),
+                    'role' => $stage === LeaveApprovalChain::STAGE_CHAIN ? ApprovalRole::Manager : ApprovalRole::Final,
                     'approver_type' => $type,
                     'position_id' => $step['position_id'] ?? null,
                     'department_id' => $step['department_id'] ?? null,
@@ -176,7 +172,7 @@ class LeaveApprovalService
             return in_array($this->olderManagerId($approval), $actor->managerEmployerIds(), true);
         }
 
-        $roleId = $approval->role === ApprovalRole::Hr ? $this->settings->hr_role_id : $this->chain->finalRoleId();
+        $roleId = $this->chain->fallbackRoleId();
 
         return $roleId !== null && $actor->roles->contains('id', $roleId);
     }
@@ -187,7 +183,7 @@ class LeaveApprovalService
             return $approval->assignedToUser->name;
         }
 
-        $roleId = $approval->role === ApprovalRole::Hr ? $this->settings->hr_role_id : $this->chain->finalRoleId();
+        $roleId = $this->chain->fallbackRoleId();
 
         return match ($approval->role) {
             ApprovalRole::Manager => 'Line manager'.(($manager = Employer::find($this->olderManagerId($approval))) ? ': '.$manager->getTranslation('full_name', 'en') : ''),

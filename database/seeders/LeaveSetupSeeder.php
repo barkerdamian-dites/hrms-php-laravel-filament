@@ -13,7 +13,7 @@ class LeaveSetupSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->useHrAsFinalApprover();
+        $hrRoleId = $this->useHrAsFallbackApprover();
 
         $types = [
             [
@@ -103,20 +103,24 @@ class LeaveSetupSeeder extends Seeder
                 'allow_half_day' => $data['default_unit'] === 'DAY',
                 'min_request_unit_minutes' => $data['default_unit'] === 'HOUR' ? 60 : 240,
                 'requires_approval' => true,
+                // Short, routine leave stops with the head of the unit; the rest also needs HR.
+                'final_approver' => in_array($type->getTranslation('name', 'en'), ['Sick Leave', 'Bereavement Leave'], true) || ! $hrRoleId ? LeavePolicy::FINAL_UNIT_HEAD : LeavePolicy::FINAL_ROLE,
+                'final_role_id' => $hrRoleId,
             ]);
         }
     }
 
-    /** On a fresh install the settings migration runs before roles exist, so point the final approver at HR here. */
-    private function useHrAsFinalApprover(): void
+    /** On a fresh install the settings migration runs before roles exist, so point the fallback approver at HR here. */
+    private function useHrAsFallbackApprover(): ?int
     {
         $settings = app(LeaveApprovalSettings::class);
         $hrRoleId = Role::query()->where('name', 'like', '%hr%')->orderBy('id')->value('id');
 
-        if ($hrRoleId && ! $settings->final_role_id) {
-            $settings->final_role_id = $hrRoleId;
-            $settings->hr_role_id ??= $hrRoleId;
+        if ($hrRoleId && ! $settings->fallback_role_id) {
+            $settings->fallback_role_id = $hrRoleId;
             $settings->save();
         }
+
+        return $hrRoleId;
     }
 }

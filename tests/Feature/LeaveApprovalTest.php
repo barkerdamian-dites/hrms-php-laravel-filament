@@ -6,6 +6,7 @@ use App\Enums\EmploymentActionType;
 use App\Enums\LeaveRequestStatus;
 use App\Filament\Employee\Pages\TeamLeaveApprovals;
 use App\Filament\Resources\EmployerResource\Pages\EditEmployer;
+use App\Filament\Resources\LeavePolicyResource\Pages\EditLeavePolicy;
 use App\Filament\Resources\LeaveRequestResource\Pages\ListLeaveRequests;
 use App\Models\Department;
 use App\Models\Employer;
@@ -45,10 +46,14 @@ beforeEach(function () {
 
     $this->hrRole = Role::create(['name' => 'hr_officer', 'guard_name' => 'web']);
     $settings = app(LeaveApprovalSettings::class);
-    $settings->final_role_id = $this->hrRole->id;
-    $settings->save();
     $this->hr = User::factory()->create();
     $this->hr->assignRole($this->hrRole);
+
+    $this->fallbackRole = Role::create(['name' => 'leave_fallback', 'guard_name' => 'web']);
+    $settings->fallback_role_id = $this->fallbackRole->id;
+    $settings->save();
+    $this->fallbackUser = User::factory()->create();
+    $this->fallbackUser->assignRole($this->fallbackRole);
 
     // Permanent Secretary (ministry) ← Head of Department ← Supervisor ← Officer (all but the PS in Finance).
     $this->ps = leaveStaff('Paula Secretary', $this->secretary, null, null);
@@ -65,6 +70,8 @@ beforeEach(function () {
         'allow_half_day' => true,
         'min_request_unit_minutes' => 240,
         'requires_approval' => true,
+        'final_approver' => LeavePolicy::FINAL_ROLE,
+        'final_role_id' => $this->hrRole->id,
     ]);
 
     $this->leave = app(LeaveApprovalService::class);
@@ -135,15 +142,16 @@ it('uses a government-wide policy unless a ministry has its own', function () {
         ->and(LeavePolicy::forMinistry($this->ministry->id)->pluck('id')->all())->toBe([$own->id]);
 });
 
-it('follows the chain of command up to the head of the department, then the final approver', function () {
+it('follows the chain of command up to the head of the department, then the leave type\'s final approver', function () {
     expect($this->chain->for($this->worker))->toBe([
         ['type' => 'position', 'position_id' => $this->supervisor->id, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
         ['type' => 'position', 'position_id' => $this->head->id, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
-        ['type' => 'role', 'role_id' => $this->hrRole->id],
     ]);
 
+    expect(collect($this->chain->planFor($this->worker, $this->policy))->pluck('stage')->all())->toBe(['chain', 'chain', 'final']);
+
     // The head of department's own manager sits outside the department, but a direct manager is always included.
-    expect(collect($this->chain->for($this->headOfDept))->pluck('type')->all())->toBe(['position', 'role'])
+    expect(collect($this->chain->for($this->headOfDept))->pluck('type')->all())->toBe(['position'])
         ->and($this->chain->for($this->headOfDept)[0]['position_id'])->toBe($this->secretary->id);
 });
 
@@ -182,6 +190,119 @@ it('approves straight away when the policy needs no approval', function () {
     $this->policy->update(['requires_approval' => false]);
 
     expect(submitLeave($this->worker)->fresh()->status)->toBe(LeaveRequestStatus::FinalApproved->value);
+});
+
+it('stops with the head of the unit for leave types that need no further approval', function () {
+    $this->policy->update(['final_approver' => LeavePolicy::FINAL_UNIT_HEAD]);
+    $request = submitLeave($this->worker);
+
+    expect($request->approvals()->count())->toBe(2);
+
+    $this->leave->approve($request->currentApproval(), $this->boss);
+    $this->leave->approve($request->refresh()->currentApproval(), $this->headOfDept);
+
+    expect($request->fresh()->status)->toBe(LeaveRequestStatus::FinalApproved->value);
+});
+
+it('sends final approval to a position in the employee\'s own ministry, such as the Permanent Secretary', function () {
+    $this->policy->update(['final_approver' => LeavePolicy::FINAL_POSITION, 'final_position_id' => $this->secretary->id]);
+    $otherMinistry = Ministry::factory()->create();
+    $otherPs = leaveStaff('Olive Other', $this->secretary, null, null);
+    $otherPs->update(['ministry_id' => $otherMinistry->id]);
+
+    $request = submitLeave($this->worker);
+    $final = $request->approvals()->where('step', 3)->first();
+
+    expect($final)->approver_type->toBe('position')->position_id->toBe($this->secretary->id)->ministry_id->toBe($this->ministry->id);
+
+    $this->leave->approve($request->currentApproval(), $this->boss);
+    $this->leave->approve($request->refresh()->currentApproval(), $this->headOfDept);
+
+    expect($this->leave->canDecide($request->refresh()->currentApproval(), $otherPs))->toBeFalse()
+        ->and($this->leave->canDecide($request->currentApproval(), $this->ps))->toBeTrue();
+
+    actingIn($this->deputy, $this->secretary, $this->ps);
+    expect($this->leave->canDecide($request->currentApproval(), $this->deputy->fresh()))->toBeTrue();
+});
+
+it('can send final approval to a position in a named unit', function () {
+    $hrDept = Department::factory()->create(['ministry_id' => Ministry::factory()->create()->id]);
+    $director = Position::create(['name' => ['en' => 'Director of HR']]);
+    $dhr = leaveStaff('Dara Director', $director, null, $hrDept);
+    $dhr->update(['ministry_id' => $hrDept->ministry_id]);
+    $this->policy->update(['final_approver' => LeavePolicy::FINAL_POSITION, 'final_position_id' => $director->id, 'final_ministry_id' => $hrDept->ministry_id, 'final_department_id' => $hrDept->id]);
+
+    expect($this->chain->planFor($this->worker, $this->policy)[2]['approvable'])->toBeTrue()
+        ->and($this->chain->approversFor($this->chain->planFor($this->worker, $this->policy)[2]['step'])->modelKeys())->toBe([$dhr->id]);
+});
+
+it('does not repeat the final approver when the chain already ends with them', function () {
+    $this->policy->update(['final_approver' => LeavePolicy::FINAL_POSITION, 'final_position_id' => $this->secretary->id]);
+
+    expect(collect($this->chain->planFor($this->headOfDept, $this->policy))->pluck('stage')->all())->toBe(['chain']);
+});
+
+it('sends leave to the fallback approver when there is no head of the unit', function () {
+    $this->policy->update(['final_approver' => LeavePolicy::FINAL_UNIT_HEAD]);
+    $this->headOfDept->update(['employment_status_id' => EmploymentStatus::create(['code' => 'terminated', 'name' => ['en' => 'Terminated']])->id]);
+
+    $request = submitLeave($this->worker);
+
+    expect($request->approvals()->orderBy('step')->get()->map(fn ($step): string => $step->status->value)->all())
+        ->toBe([ApprovalStatus::Pending->value, ApprovalStatus::Skipped->value, ApprovalStatus::Pending->value])
+        ->and($request->approvals()->where('step', 3)->first()->role_id)->toBe($this->fallbackRole->id);
+
+    $this->leave->approve($request->currentApproval(), $this->boss);
+    expect($request->fresh()->status)->not->toBe(LeaveRequestStatus::FinalApproved->value)
+        ->and($this->leave->canDecide($request->refresh()->currentApproval(), $this->fallbackUser))->toBeTrue();
+});
+
+it('never approves leave by itself when the employee has no manager at all', function () {
+    $this->policy->update(['final_approver' => LeavePolicy::FINAL_UNIT_HEAD]);
+
+    $request = submitLeave($this->ps);
+
+    expect($request->fresh()->status)->toBe(LeaveRequestStatus::Submitted->value)
+        ->and($request->currentApproval()->role_id)->toBe($this->fallbackRole->id);
+});
+
+it('goes to the fallback when nobody has the final role', function () {
+    $this->hr->removeRole($this->hrRole);
+
+    $request = submitLeave($this->worker);
+
+    expect($request->approvals()->where('step', 3)->first()->status)->toBe(ApprovalStatus::Skipped)
+        ->and($request->approvals()->where('step', 4)->first()->role_id)->toBe($this->fallbackRole->id);
+});
+
+it('keeps the top step open for a super admin when there is no fallback approver', function () {
+    $settings = app(LeaveApprovalSettings::class);
+    $settings->fallback_role_id = null;
+    $settings->save();
+    $this->policy->update(['final_approver' => LeavePolicy::FINAL_UNIT_HEAD]);
+    $this->headOfDept->update(['employment_status_id' => EmploymentStatus::create(['code' => 'terminated', 'name' => ['en' => 'Terminated']])->id]);
+
+    $request = submitLeave($this->worker);
+    $this->leave->approve($request->currentApproval(), $this->boss);
+
+    expect($request->fresh()->status)->not->toBe(LeaveRequestStatus::FinalApproved->value)
+        ->and($request->refresh()->currentApproval()->step)->toBe(2);
+});
+
+it('sets the final approver on the leave policy form', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole(Role::create(['name' => config('filament-shield.super_admin.name'), 'guard_name' => 'web']));
+    $this->actingAs($admin);
+
+    Livewire::test(EditLeavePolicy::class, ['record' => $this->policy->id])
+        ->fillForm(['final_approver' => LeavePolicy::FINAL_POSITION, 'final_position_id' => $this->secretary->id])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->policy->fresh())
+        ->final_approver->toBe(LeavePolicy::FINAL_POSITION)
+        ->final_position_id->toBe($this->secretary->id)
+        ->finalApproverLabel()->toBe('Permanent Secretary · employee\'s ministry');
 });
 
 it('lets whoever is acting in a position approve its steps, alongside the holder', function () {
@@ -240,7 +361,7 @@ it('uses an employee\'s own chain, by person or role, when it has been changed',
 
     $request = submitLeave($this->worker->fresh());
 
-    expect($request->approvals()->count())->toBe(1)
+    expect($request->approvals()->count())->toBe(2)
         ->and($this->leave->canDecide($request->currentApproval(), $this->boss))->toBeFalse()
         ->and($this->leave->canDecide($request->currentApproval(), $this->ps))->toBeTrue();
 

@@ -7,8 +7,11 @@ use App\Enums\LeaveAccrualUnit;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Spatie\Activitylog\Support\LogOptions;
+use Spatie\Permission\Models\Role;
 
 class LeavePolicy extends Model
 {
@@ -36,6 +39,11 @@ class LeavePolicy extends Model
         'allow_half_day',
         'min_request_unit_minutes',
         'requires_approval',
+        'final_approver',
+        'final_role_id',
+        'final_position_id',
+        'final_ministry_id',
+        'final_department_id',
         'created_by',
         'updated_by',
     ];
@@ -67,6 +75,15 @@ class LeavePolicy extends Model
             ->values();
     }
 
+    /** The chain stops at the head of the employee's unit. */
+    public const FINAL_UNIT_HEAD = 'unit_head';
+
+    /** Anyone with a role gives final approval. */
+    public const FINAL_ROLE = 'role';
+
+    /** Whoever holds a position gives final approval: in the employee's own ministry, or in a named unit. */
+    public const FINAL_POSITION = 'position';
+
     /** The policy for one leave type that applies to an employee of the ministry. */
     public static function resolveFor(?int $ministryId, int $leaveTypeId): ?LeavePolicy
     {
@@ -81,6 +98,57 @@ class LeavePolicy extends Model
     public function isGovernmentWide(): bool
     {
         return $this->ministry_id === null;
+    }
+
+    /**
+     * The final approval step for an employee's request, after their own chain, or null when the chain
+     * stops at the head of their unit.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function finalStepFor(Employer $employee): ?array
+    {
+        return match ($this->final_approver) {
+            self::FINAL_ROLE => $this->final_role_id ? ['type' => 'role', 'role_id' => $this->final_role_id] : null,
+            self::FINAL_POSITION => $this->final_position_id ? [
+                'type' => 'position',
+                'position_id' => $this->final_position_id,
+                'department_id' => $this->final_ministry_id ? $this->final_department_id : null,
+                'ministry_id' => $this->final_ministry_id ?? $employee->ministry_id,
+            ] : null,
+            default => null,
+        };
+    }
+
+    /** Who gives final approval, in words. */
+    public function finalApproverLabel(): string
+    {
+        return match ($this->final_approver) {
+            self::FINAL_ROLE => $this->finalRole ? Str::headline($this->finalRole->name) : 'Role not chosen',
+            self::FINAL_POSITION => ($this->finalPosition?->getTranslation('name', 'en') ?? 'Position not chosen')
+                .' · '.($this->finalDepartment?->displayName() ?? $this->finalMinistry?->displayName() ?? 'employee\'s ministry'),
+            default => 'Head of unit',
+        };
+    }
+
+    public function finalRole(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'final_role_id');
+    }
+
+    public function finalPosition(): BelongsTo
+    {
+        return $this->belongsTo(Position::class, 'final_position_id');
+    }
+
+    public function finalMinistry(): BelongsTo
+    {
+        return $this->belongsTo(Ministry::class, 'final_ministry_id');
+    }
+
+    public function finalDepartment(): BelongsTo
+    {
+        return $this->belongsTo(Department::class, 'final_department_id');
     }
 
     public function ministry()
