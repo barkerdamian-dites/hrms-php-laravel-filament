@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 class DefaultManagerService
 {
     /** Statuses whose holders cannot manage anyone. */
-    private const INACTIVE_STATUS_CODES = ['terminated', 'suspended', 'resigned', 'future_hired'];
+    public const INACTIVE_STATUS_CODES = ['terminated', 'suspended', 'resigned', 'future_hired'];
 
     /** The employee's default manager right now, if their position reports to one and someone holds it. */
     public function defaultManagerFor(Employer $employee): ?Employer

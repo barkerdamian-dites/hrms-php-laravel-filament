@@ -23,11 +23,14 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View as SchemaView;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
@@ -45,6 +48,14 @@ class LeaveRequestResource extends Resource
     {
         return $schema
             ->schema([
+                Section::make('Leave summary')
+                    ->description('Balances, other leave and who else is away, to help decide this request.')
+                    ->icon(Heroicon::ChartPie)
+                    ->visibleOn('view')
+                    ->columnSpanFull()
+                    ->schema([
+                        SchemaView::make('filament.leave.request-summary'),
+                    ]),
                 Section::make('Request Details')
                     ->schema([
                         Select::make('employer_id')
@@ -269,6 +280,8 @@ class LeaveRequestResource extends Resource
                 ->color('success')
                 ->visible(fn (LeaveRequest $record): bool => static::canDecideNow($record))
                 ->modalHeading(fn (LeaveRequest $record): string => 'Approve leave: '.$record->employer?->getTranslation('full_name', 'en'))
+                ->modalContent(fn (LeaveRequest $record): View => view('filament.leave.request-summary', ['request' => $record]))
+                ->modalWidth(Width::FourExtraLarge)
                 ->modalDescription(fn (LeaveRequest $record): string => 'Step: '.$record->currentApproval()?->approverLabel())
                 ->schema([Textarea::make('comment')->rows(2)])
                 ->action(function (LeaveRequest $record, array $data): void {
@@ -280,6 +293,8 @@ class LeaveRequestResource extends Resource
                 ->color('danger')
                 ->visible(fn (LeaveRequest $record): bool => static::canDecideNow($record))
                 ->modalHeading(fn (LeaveRequest $record): string => 'Reject leave: '.$record->employer?->getTranslation('full_name', 'en'))
+                ->modalContent(fn (LeaveRequest $record): View => view('filament.leave.request-summary', ['request' => $record]))
+                ->modalWidth(Width::FourExtraLarge)
                 ->schema([Textarea::make('comment')->label('Reason for rejection')->required()->rows(3)])
                 ->action(function (LeaveRequest $record, array $data): void {
                     app(LeaveApprovalService::class)->reject($record->currentApproval(), auth()->user(), $data['comment']);

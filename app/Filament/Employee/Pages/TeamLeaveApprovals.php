@@ -14,11 +14,13 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -71,7 +73,7 @@ class TeamLeaveApprovals extends Page implements HasActions, HasSchemas, HasTabl
     }
 
     /** Requests whose current step this employee can decide (as holder, named approver or acting for one). */
-    private static function awaitingQuery(Employer $manager): Builder
+    public static function awaitingQuery(Employer $manager): Builder
     {
         return LeaveRequest::query()->whereKey(app(LeaveApprovalService::class)->awaitingIdsFor($manager));
     }
@@ -100,6 +102,8 @@ class TeamLeaveApprovals extends Page implements HasActions, HasSchemas, HasTabl
                     ->icon(Heroicon::CheckCircle)
                     ->color('success')
                     ->modalHeading(fn (LeaveRequest $record): string => 'Approve leave: '.$record->employer->getTranslation('full_name', 'en'))
+                    ->modalContent(fn (LeaveRequest $record): View => view('filament.leave.request-summary', ['request' => $record]))
+                    ->modalWidth(Width::FourExtraLarge)
                     ->schema([Textarea::make('comment')->rows(2)])
                     ->action(function (LeaveRequest $record, array $data): void {
                         app(LeaveApprovalService::class)->approve($record->currentApproval(), static::manager(), $data['comment'] ?? null);
@@ -109,6 +113,8 @@ class TeamLeaveApprovals extends Page implements HasActions, HasSchemas, HasTabl
                     ->icon(Heroicon::XCircle)
                     ->color('danger')
                     ->modalHeading(fn (LeaveRequest $record): string => 'Reject leave: '.$record->employer->getTranslation('full_name', 'en'))
+                    ->modalContent(fn (LeaveRequest $record): View => view('filament.leave.request-summary', ['request' => $record]))
+                    ->modalWidth(Width::FourExtraLarge)
                     ->schema([Textarea::make('comment')->label('Reason for rejection')->required()->rows(3)])
                     ->action(function (LeaveRequest $record, array $data): void {
                         app(LeaveApprovalService::class)->reject($record->currentApproval(), static::manager(), $data['comment']);
