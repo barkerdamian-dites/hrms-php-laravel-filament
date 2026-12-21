@@ -105,7 +105,7 @@ class HolidayResource extends Resource
                 Actions\EditAction::make()->modalWidth('lg'),
                 Actions\DeleteAction::make(),
             ])
-            ->toolbarActions([
+            ->toolbarActions(array_map(static::alwaysVisible(...), [
                 Actions\BulkAction::make('copyToNextYear')
                     ->label('Copy to next year')
                     ->icon(Heroicon::DocumentDuplicate)
@@ -127,8 +127,22 @@ class HolidayResource extends Resource
                             ->send();
                     })
                     ->deselectRecordsAfterCompletion(),
-                Actions\DeleteBulkAction::make(),
-            ]);
+                Actions\DeleteBulkAction::make()
+                    ->label('Delete selected'),
+            ]));
+    }
+
+    /**
+     * Keep a bulk button on screen when nothing is ticked, greyed out with a hint, so people can see it exists.
+     */
+    public static function alwaysVisible(Actions\BulkAction $action): Actions\BulkAction
+    {
+        return $action->extraAttributes([
+            'x-show' => 'true',
+            'x-bind:disabled' => '! getSelectedRecordsCount()',
+            'x-bind:style' => "getSelectedRecordsCount() ? '' : 'opacity: .45; filter: grayscale(1)'",
+            'x-tooltip' => "getSelectedRecordsCount() ? null : { content: 'Tick one or more holidays first', theme: \$store.theme }",
+        ]);
     }
 
     /** Add the holiday on the same day next year, unless that date already has one. */
