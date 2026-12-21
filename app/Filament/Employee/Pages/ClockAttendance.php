@@ -7,18 +7,15 @@ use App\Enums\AttendanceEventType;
 use App\Models\AttendanceEvent;
 use App\Models\Employer;
 use BackedEnum;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Concerns\InteractsWithForms;
-use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 
-class ClockAttendance extends Page implements HasForms
+/**
+ * Clock in and out from the employee portal. Attendance is recorded by time only: no photo or selfie is ever asked for or stored.
+ */
+class ClockAttendance extends Page
 {
-    use InteractsWithForms;
-
     protected string $view = 'filament.employee.pages.clock-attendance';
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::Clock;
@@ -28,13 +25,6 @@ class ClockAttendance extends Page implements HasForms
     protected static ?string $title = 'Clock Attendance';
 
     protected static ?string $navigationLabel = 'Clock In / Out';
-
-    public ?array $data = [];
-
-    public function mount(): void
-    {
-        $this->form->fill();
-    }
 
     private function getEmployee(): Employer
     {
@@ -66,34 +56,12 @@ class ClockAttendance extends Page implements HasForms
             ->get();
     }
 
-    public function form(Schema $schema): Schema
-    {
-        return $schema
-            ->schema([
-                FileUpload::make('selfie')
-                    ->label('Selfie')
-                    ->image()
-                    ->imageEditor()
-                    ->disk('public')
-                    ->directory('attendance-selfies')
-                    ->maxSize(5120)
-                    ->extraInputAttributes(['capture' => 'user'])
-                    ->required()
-                    ->helperText('Take a selfie to confirm your attendance.'),
-            ])
-            ->statePath('data');
-    }
-
     public function clock(): void
     {
-        $this->form->validate();
-
         $employee = $this->getEmployee();
         $nextType = $this->isClockedIn()
             ? AttendanceEventType::Out
             : AttendanceEventType::In;
-
-        $data = $this->form->getState();
 
         AttendanceEvent::create([
             'employer_id' => $employee->id,
@@ -101,10 +69,7 @@ class ClockAttendance extends Page implements HasForms
             'source' => AttendanceEventSource::Mobile->value,
             'event_type' => $nextType->value,
             'event_at' => now(),
-            'selfie_path' => $data['selfie'] ?? null,
         ]);
-
-        $this->form->fill();
 
         Notification::make()
             ->title($nextType === AttendanceEventType::In ? 'Clocked In' : 'Clocked Out')

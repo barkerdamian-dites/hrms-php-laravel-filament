@@ -26,7 +26,6 @@ class AttendanceEvent extends Model
         'source',
         'event_type',
         'event_at',
-        'selfie_path',
         'is_valid',
         'invalid_reason',
         'created_by',

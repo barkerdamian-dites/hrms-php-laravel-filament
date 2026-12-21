@@ -179,7 +179,6 @@ class AttendanceSeeder extends Seeder
             'source' => $source,
             'event_type' => $type,
             'event_at' => $at->format('Y-m-d H:i:s'),
-            'selfie_path' => null,
             'is_valid' => $isValid,
             'invalid_reason' => $invalidReason,
             'created_by' => null,

@@ -11,7 +11,6 @@ use App\Models\Ministry;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -99,14 +98,6 @@ class AttendanceEventResource extends Resource
                     ->icon(Heroicon::ShieldCheck)
                     ->collapsible()
                     ->schema([
-                        FileUpload::make('selfie_path')
-                            ->label('Selfie')
-                            ->directory('attendance-selfies')
-                            ->disk('public')
-                            ->image()
-                            ->maxSize(5120)
-                            ->columnSpanFull()
-                            ->helperText('Optional. A photo taken by the employee at clock-in time. Required only if the ministry setting "Require Selfie" is enabled.'),
                         Toggle::make('is_valid')
                             ->label('Valid')
                             ->default(true)

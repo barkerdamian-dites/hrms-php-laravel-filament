@@ -23,10 +23,7 @@
         </div>
     </div>
 
-    {{-- Selfie form (if required) --}}
-    <form wire:submit="clock" class="space-y-6">
-        {{ $this->form }}
-
+    <form wire:submit="clock">
         <div class="flex justify-center">
             @if($this->isClockedIn())
                 <x-filament::button type="submit" size="xl" color="danger" icon="heroicon-o-arrow-right-start-on-rectangle">
