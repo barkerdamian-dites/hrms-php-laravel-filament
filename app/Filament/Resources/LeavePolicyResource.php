@@ -15,6 +15,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -40,20 +42,42 @@ class LeavePolicyResource extends Resource
                 Section::make('Policy Assignment')
                     ->compact()
                     ->schema([
-                        Select::make('ministry_id')
-                            ->native(false)
-                            ->label('Ministry')
-                            ->relationship('ministry', 'name')
-                            ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
-                            ->required()
-                            ->searchable()
-                            ->preload(),
                         Select::make('leave_type_id')
                             ->native(false)
                             ->label('Leave Type')
                             ->relationship('leaveType', 'name')
                             ->getOptionLabelFromRecordUsing(fn (LeaveType $record) => $record->getTranslation('name', 'en'))
                             ->required()
+                            ->rules([
+                                fn (Get $get, ?LeavePolicy $record): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $record): void {
+                                    $ministryId = $get('for_one_ministry') ? $get('ministry_id') : null;
+                                    $taken = LeavePolicy::query()
+                                        ->where('leave_type_id', $value)
+                                        ->when($ministryId, fn ($query) => $query->where('ministry_id', $ministryId), fn ($query) => $query->whereNull('ministry_id'))
+                                        ->when($record, fn ($query) => $query->whereKeyNot($record->getKey()))
+                                        ->exists();
+
+                                    if ($taken) {
+                                        $fail($ministryId ? 'This ministry already has its own policy for this leave type.' : 'There is already a government-wide policy for this leave type.');
+                                    }
+                                },
+                            ])
+                            ->searchable()
+                            ->preload(),
+                        Toggle::make('for_one_ministry')
+                            ->label('Just for one ministry')
+                            ->helperText('Off: the policy applies across all of government. On: it replaces the government-wide policy for one ministry only.')
+                            ->live()
+                            ->dehydrated(false)
+                            ->afterStateHydrated(fn (Toggle $component, ?LeavePolicy $record) => $component->state($record?->ministry_id !== null))
+                            ->afterStateUpdated(fn (bool $state, Set $set) => $state ? null : $set('ministry_id', null)),
+                        Select::make('ministry_id')
+                            ->native(false)
+                            ->label('Ministry')
+                            ->relationship('ministry', 'name')
+                            ->getOptionLabelFromRecordUsing(fn (Ministry $record) => $record->getTranslation('name', 'en'))
+                            ->visible(fn (Get $get): bool => (bool) $get('for_one_ministry'))
+                            ->required(fn (Get $get): bool => (bool) $get('for_one_ministry'))
                             ->searchable()
                             ->preload(),
                     ]),
@@ -141,20 +165,14 @@ class LeavePolicyResource extends Resource
                     ])
                     ->columns(3),
 
-                Section::make('Approval Workflow')
+                Section::make('Approval')
                     ->compact()
                     ->schema([
-                        Toggle::make('requires_manager_approval')
-                            ->label('Manager Approval')
-                            ->helperText('If on, the employee\'s direct manager must approve before the request moves forward.'),
-                        Toggle::make('requires_hr_approval')
-                            ->label('HR Approval')
-                            ->helperText('If on, an HR user must approve after the manager. Can be used alone without manager approval.'),
-                        Toggle::make('requires_final_approval')
-                            ->label('Final Approval')
-                            ->helperText('If on, a final sign-off is required (e.g. by a director or CEO) after HR approval. Enable only if your company has a three-step approval process.'),
-                    ])
-                    ->columns(3),
+                        Toggle::make('requires_approval')
+                            ->label('Needs approval')
+                            ->default(true)
+                            ->helperText('If on, requests go through the employee\'s leave approval chain (their managers, then the final approver). Each employee\'s chain can be changed on their employee page. If off, requests are approved straight away.'),
+                    ]),
             ]);
     }
 
@@ -164,9 +182,11 @@ class LeavePolicyResource extends Resource
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
-                TextColumn::make('ministry.name')
-                    ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
-                    ->sortable(),
+                TextColumn::make('applies_to')
+                    ->label('Applies to')
+                    ->state(fn (LeavePolicy $record): string => $record->ministry?->getTranslation('name', 'en') ?? 'All of government')
+                    ->badge()
+                    ->color(fn (LeavePolicy $record): string => $record->ministry_id ? 'warning' : 'gray'),
                 TextColumn::make('leaveType.name')
                     ->formatStateUsing(fn ($record) => $record->leaveType?->getTranslation('name', 'en'))
                     ->sortable(),
@@ -181,11 +201,8 @@ class LeavePolicyResource extends Resource
                     ->label('Carryover')
                     ->boolean()
                     ->sortable(),
-                IconColumn::make('requires_manager_approval')
-                    ->label('Manager')
-                    ->boolean(),
-                IconColumn::make('requires_hr_approval')
-                    ->label('HR')
+                IconColumn::make('requires_approval')
+                    ->label('Approval')
                     ->boolean(),
                 TextColumn::make('created_at')
                     ->dateTime()

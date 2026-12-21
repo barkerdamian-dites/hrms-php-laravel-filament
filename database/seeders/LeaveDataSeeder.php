@@ -7,6 +7,7 @@ use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\User;
+use App\Services\LeaveApprovalService;
 use App\Services\LeaveBalanceService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -44,7 +45,7 @@ class LeaveDataSeeder extends Seeder
 
             foreach ($accruing as $name) {
                 $type = $types[$name] ?? null;
-                $policy = $type ? ($policies[$employer->ministry_id.':'.$type->id] ?? null) : null;
+                $policy = $type ? ($policies[$employer->ministry_id.':'.$type->id] ?? $policies[':'.$type->id] ?? null) : null;
 
                 if (! $policy || ! $policy->accrual_enabled) {
                     continue;
@@ -76,7 +77,7 @@ class LeaveDataSeeder extends Seeder
 
             // Annual leave carried over from last year, for anyone who was already on staff.
             $annual = $types['Annual Leave'] ?? null;
-            $annualPolicy = $annual ? ($policies[$employer->ministry_id.':'.$annual->id] ?? null) : null;
+            $annualPolicy = $annual ? ($policies[$employer->ministry_id.':'.$annual->id] ?? $policies[':'.$annual->id] ?? null) : null;
 
             if ($annual && $annualPolicy?->carryover_cap && $hire->lt($startOfYear)) {
                 $entries[] = $this->entry(
@@ -92,7 +93,7 @@ class LeaveDataSeeder extends Seeder
             // Types that are granted as a yearly entitlement instead of accruing.
             foreach (['Bereavement Leave', 'Marriage Leave', 'Maternity Leave'] as $name) {
                 $type = $types[$name] ?? null;
-                $policy = $type ? ($policies[$employer->ministry_id.':'.$type->id] ?? null) : null;
+                $policy = $type ? ($policies[$employer->ministry_id.':'.$type->id] ?? $policies[':'.$type->id] ?? null) : null;
 
                 if (! $type || ! $policy || ! $policy->annual_cap) {
                     continue;
@@ -130,7 +131,6 @@ class LeaveDataSeeder extends Seeder
     /** Requests across every status, so each tab and badge in the panel is populated. */
     private function seedRequests($employers, $types): void
     {
-        $hrUserId = User::where('email', 'hr@hrms.test')->value('id');
         $adminId = User::where('email', 'admin@hrms.test')->value('id');
         $policies = LeavePolicy::all()->keyBy(fn (LeavePolicy $p) => $p->ministry_id.':'.$p->leave_type_id);
 
@@ -190,7 +190,7 @@ class LeaveDataSeeder extends Seeder
                     'employer_id' => $employer->id,
                     'ministry_id' => $employer->ministry_id,
                     'leave_type_id' => $type->id,
-                    'policy_id' => $policies[$employer->ministry_id.':'.$type->id]->id ?? null,
+                    'policy_id' => ($policies[$employer->ministry_id.':'.$type->id] ?? $policies[':'.$type->id] ?? null)?->id,
                     'start_at' => $startAt,
                     'end_at' => $endAt,
                     'duration_minutes' => $minutes,
@@ -200,8 +200,7 @@ class LeaveDataSeeder extends Seeder
                     'status' => 'DRAFT',
                 ]);
 
-                $this->advance($request, $template['final']);
-                $this->recordApprovals($request, $template['final'], $hrUserId, $adminId);
+                $this->advance($request, $template['final'], $adminId);
             }
         }
     }
@@ -225,63 +224,37 @@ class LeaveDataSeeder extends Seeder
         ];
     }
 
-    /** Walk a request through the allowed transitions until it reaches its final status. */
-    private function advance(LeaveRequest $request, string $target): void
-    {
-        $path = match ($target) {
-            'DRAFT' => [],
-            'SUBMITTED' => ['SUBMITTED'],
-            'MANAGER_APPROVED' => ['SUBMITTED', 'MANAGER_APPROVED'],
-            'HR_APPROVED' => ['SUBMITTED', 'MANAGER_APPROVED', 'HR_APPROVED'],
-            'FINAL_APPROVED' => ['SUBMITTED', 'MANAGER_APPROVED', 'HR_APPROVED', 'FINAL_APPROVED'],
-            'REJECTED' => ['SUBMITTED', 'MANAGER_APPROVED', 'REJECTED'],
-            'CANCELLED' => ['SUBMITTED', 'CANCELLED'],
-            default => [],
-        };
-
-        foreach ($path as $status) {
-            $request->update(['status' => $status]);
-        }
-    }
-
-    private function recordApprovals(LeaveRequest $request, string $target, ?int $hrUserId, ?int $adminId): void
+    /**
+     * Submit the request (which builds its steps from the employee's approval chain) and decide steps
+     * as an administrator until it reaches the target status.
+     */
+    private function advance(LeaveRequest $request, string $target, ?int $adminId): void
     {
         if ($target === 'DRAFT') {
             return;
         }
 
-        $steps = [
-            ['step' => 1, 'role' => 'MANAGER', 'user' => $adminId],
-            ['step' => 2, 'role' => 'HR', 'user' => $hrUserId],
-            ['step' => 3, 'role' => 'FINAL', 'user' => $adminId],
-        ];
+        $request->update(['status' => 'SUBMITTED']);
 
-        $reached = match ($target) {
-            'SUBMITTED' => 0,
-            'MANAGER_APPROVED' => 1,
+        $admin = $adminId ? User::find($adminId) : null;
+        $service = app(LeaveApprovalService::class);
+        $approvals = match ($target) {
+            'MANAGER_APPROVED', 'REJECTED' => 1,
             'HR_APPROVED' => 2,
-            'FINAL_APPROVED' => 3,
-            'REJECTED' => 1,
+            'FINAL_APPROVED' => PHP_INT_MAX,
             default => 0,
         };
 
-        foreach ($steps as $index => $step) {
-            $position = $index + 1;
+        while ($admin && $approvals-- > 0 && ($step = $request->refresh()->currentApproval())) {
+            $service->approve($step, $admin, 'Approved.');
+        }
 
-            $status = match (true) {
-                $target === 'REJECTED' && $position === 2 => 'REJECTED',
-                $target === 'REJECTED' && $position === 3 => 'SKIPPED',
-                $position <= $reached => 'APPROVED',
-                default => 'PENDING',
-            };
+        if ($target === 'REJECTED' && $admin && ($step = $request->refresh()->currentApproval())) {
+            $service->reject($step, $admin, 'Cannot approve during the closing period.');
+        }
 
-            $request->approvals()->create([
-                'step' => $step['step'],
-                'role' => $step['role'],
-                'assigned_to_user_id' => $step['user'],
-                'status' => $status,
-                'comment' => $status === 'REJECTED' ? 'Cannot approve during the closing period.' : null,
-            ]);
+        if ($target === 'CANCELLED') {
+            $request->update(['status' => 'CANCELLED']);
         }
     }
 }
