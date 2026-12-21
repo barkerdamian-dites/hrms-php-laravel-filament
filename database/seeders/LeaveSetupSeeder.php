@@ -4,14 +4,17 @@ namespace Database\Seeders;
 
 use App\Models\LeavePolicy;
 use App\Models\LeaveType;
-use App\Models\Ministry;
+use App\Settings\LeaveApprovalSettings;
 use Database\Seeders\Support\Demo;
 use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Role;
 
 class LeaveSetupSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->useHrAsFinalApprover();
+
         $types = [
             [
                 'name' => Demo::t('Annual Leave', 'مۆڵەتی ساڵانە', 'الإجازة السنوية'),
@@ -78,35 +81,42 @@ class LeaveSetupSeeder extends Seeder
             ],
         ];
 
-        $ministries = Ministry::all();
-
         foreach ($types as $data) {
             $policy = $data['policy'];
             unset($data['policy']);
 
             $type = LeaveType::create($data);
 
-            foreach ($ministries as $ministry) {
-                LeavePolicy::create([
-                    'ministry_id' => $ministry->id,
-                    'leave_type_id' => $type->id,
-                    'accrual_enabled' => (bool) $policy['rate'],
-                    'accrual_rate' => $policy['rate'],
-                    'accrual_unit' => $policy['unit'],
-                    'accrual_start_rule' => $policy['rate'] ? 'AFTER_PROBATION' : null,
-                    'accrual_start_month_day' => null,
-                    'annual_cap' => $policy['cap'],
-                    'carryover_enabled' => $policy['carryover'],
-                    'carryover_cap' => $policy['carryover_cap'],
-                    'carryover_expiry_date' => $policy['carryover'] ? '03-31' : null,
-                    'allow_hourly' => $data['default_unit'] === 'HOUR',
-                    'allow_half_day' => $data['default_unit'] === 'DAY',
-                    'min_request_unit_minutes' => $data['default_unit'] === 'HOUR' ? 60 : 240,
-                    'requires_manager_approval' => true,
-                    'requires_hr_approval' => true,
-                    'requires_final_approval' => ! $data['is_paid'] || $data['default_unit'] === 'DAY',
-                ]);
-            }
+            LeavePolicy::create([
+                'ministry_id' => null,
+                'leave_type_id' => $type->id,
+                'accrual_enabled' => (bool) $policy['rate'],
+                'accrual_rate' => $policy['rate'],
+                'accrual_unit' => $policy['unit'],
+                'accrual_start_rule' => $policy['rate'] ? 'AFTER_PROBATION' : null,
+                'accrual_start_month_day' => null,
+                'annual_cap' => $policy['cap'],
+                'carryover_enabled' => $policy['carryover'],
+                'carryover_cap' => $policy['carryover_cap'],
+                'carryover_expiry_date' => $policy['carryover'] ? '03-31' : null,
+                'allow_hourly' => $data['default_unit'] === 'HOUR',
+                'allow_half_day' => $data['default_unit'] === 'DAY',
+                'min_request_unit_minutes' => $data['default_unit'] === 'HOUR' ? 60 : 240,
+                'requires_approval' => true,
+            ]);
+        }
+    }
+
+    /** On a fresh install the settings migration runs before roles exist, so point the final approver at HR here. */
+    private function useHrAsFinalApprover(): void
+    {
+        $settings = app(LeaveApprovalSettings::class);
+        $hrRoleId = Role::query()->where('name', 'like', '%hr%')->orderBy('id')->value('id');
+
+        if ($hrRoleId && ! $settings->final_role_id) {
+            $settings->final_role_id = $hrRoleId;
+            $settings->hr_role_id ??= $hrRoleId;
+            $settings->save();
         }
     }
 }

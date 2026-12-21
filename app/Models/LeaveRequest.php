@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\LeaveRequestDayPart;
 use App\Enums\LeaveRequestStatus;
 use App\Models\Concerns\HasActivityLogging;
@@ -129,6 +130,12 @@ class LeaveRequest extends Model
     public function approvals()
     {
         return $this->hasMany(LeaveRequestApproval::class);
+    }
+
+    /** The first step still waiting for a decision. */
+    public function currentApproval(): ?LeaveRequestApproval
+    {
+        return $this->approvals()->where('status', ApprovalStatus::Pending)->orderBy('step')->first();
     }
 
     public function statusses(): array

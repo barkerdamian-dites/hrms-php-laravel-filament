@@ -18,15 +18,14 @@ class LeaveBalanceWidget extends StatsOverviewWidget
         $locale = app()->getLocale();
         $calculator = app(LeaveBalanceCalculator::class);
 
-        $policies = LeavePolicy::where('ministry_id', $employer->ministry_id)
+        $policies = LeavePolicy::forMinistry($employer->ministry_id)
             ->where('accrual_enabled', true)
-            ->with('leaveType')
-            ->get();
+            ->load('leaveType');
 
         if ($policies->isEmpty()) {
             return [
                 Stat::make('Leave Balance', 'No Data')
-                    ->description('No leave policies with accrual configured for your ministry.')
+                    ->description('No leave policies with accrual are set up.')
                     ->color('gray'),
             ];
         }

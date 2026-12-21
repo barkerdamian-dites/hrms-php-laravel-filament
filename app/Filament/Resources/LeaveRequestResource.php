@@ -9,6 +9,8 @@ use App\Models\Employer;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Ministry;
+use App\Models\User;
+use App\Services\LeaveApprovalService;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions;
@@ -18,6 +20,7 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -25,6 +28,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class LeaveRequestResource extends Resource
@@ -74,11 +78,11 @@ class LeaveRequestResource extends Resource
                             ->native(false)
                             ->label('Leave Policy')
                             ->relationship('policy', 'id')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => "Policy #{$record->id} — ".($record->ministry?->getTranslation('name', 'en') ?? ''))
+                            ->getOptionLabelFromRecordUsing(fn ($record) => ($record->leaveType?->getTranslation('name', 'en') ?? "Policy #{$record->id}").' — '.($record->ministry?->getTranslation('name', 'en') ?? 'All of government'))
                             ->searchable()
                             ->preload()
                             ->nullable()
-                            ->helperText('The rule set that controls approval steps, limits, and accrual for this request. Leave empty to use the default policy for this ministry and leave type.'),
+                            ->helperText('The rule set that controls approval steps, limits, and accrual for this request. Leave empty to use the policy for this leave type (the ministry\'s own one if it has one, otherwise the government-wide one).'),
                     ])
                     ->columns(2),
 
@@ -156,10 +160,11 @@ class LeaveRequestResource extends Resource
                                 }
 
                                 $current = $record->status;
-                                $allowed = LeaveRequestStatus::transitions()[$current] ?? [];
+                                $allowed = array_intersect(LeaveRequestStatus::transitions()[$current] ?? [], [LeaveRequestStatus::Submitted->value, LeaveRequestStatus::Cancelled->value]);
 
                                 return $value !== $current && ! in_array($value, $allowed);
                             })
+                            ->helperText('Approval and rejection happen through the approval steps (Approve / Reject buttons). Choose Submitted to send a draft for approval.')
                             ->default(LeaveRequestStatus::Draft->value)
                             ->required()
                             ->hiddenOn('create'),
@@ -210,6 +215,7 @@ class LeaveRequestResource extends Resource
                     ->badge()
                     ->color(fn (string $state) => LeaveRequestStatus::tryFrom($state)?->color() ?? 'gray')
                     ->formatStateUsing(fn (string $state) => LeaveRequestStatus::tryFrom($state)?->label() ?? $state)
+                    ->description(fn (LeaveRequest $record): ?string => ($waiting = $record->currentApproval()) ? 'Waiting on: '.$waiting->approverLabel() : null)
                     ->sortable(),
                 TextColumn::make('ministry.name')
                     ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
@@ -238,6 +244,7 @@ class LeaveRequestResource extends Resource
                     ->preload(),
             ])
             ->recordActions([
+                ...static::decisionActions(),
                 Actions\ViewAction::make(),
                 Actions\EditAction::make(),
             ])
@@ -247,6 +254,53 @@ class LeaveRequestResource extends Resource
                 ]),
             ])
             ->defaultSort('created_at', 'desc');
+    }
+
+    /**
+     * Approve and Reject buttons for the signed-in user's step, shown only when it is theirs to decide.
+     *
+     * @return array<int, Actions\Action>
+     */
+    public static function decisionActions(): array
+    {
+        return [
+            Actions\Action::make('approve')
+                ->icon(Heroicon::CheckCircle)
+                ->color('success')
+                ->visible(fn (LeaveRequest $record): bool => static::canDecideNow($record))
+                ->modalHeading(fn (LeaveRequest $record): string => 'Approve leave: '.$record->employer?->getTranslation('full_name', 'en'))
+                ->modalDescription(fn (LeaveRequest $record): string => 'Step: '.$record->currentApproval()?->approverLabel())
+                ->schema([Textarea::make('comment')->rows(2)])
+                ->action(function (LeaveRequest $record, array $data): void {
+                    app(LeaveApprovalService::class)->approve($record->currentApproval(), auth()->user(), $data['comment'] ?? null);
+                    Notification::make()->success()->title('Approved')->body(LeaveRequestStatus::tryFrom($record->fresh()->status)?->label())->send();
+                }),
+            Actions\Action::make('reject')
+                ->icon(Heroicon::XCircle)
+                ->color('danger')
+                ->visible(fn (LeaveRequest $record): bool => static::canDecideNow($record))
+                ->modalHeading(fn (LeaveRequest $record): string => 'Reject leave: '.$record->employer?->getTranslation('full_name', 'en'))
+                ->schema([Textarea::make('comment')->label('Reason for rejection')->required()->rows(3)])
+                ->action(function (LeaveRequest $record, array $data): void {
+                    app(LeaveApprovalService::class)->reject($record->currentApproval(), auth()->user(), $data['comment']);
+                    Notification::make()->success()->title('Rejected')->send();
+                }),
+        ];
+    }
+
+    public static function canDecideNow(LeaveRequest $record): bool
+    {
+        $approval = $record->currentApproval();
+
+        return $approval !== null
+            && auth()->user() !== null
+            && app(LeaveApprovalService::class)->canDecide($approval, auth()->user());
+    }
+
+    /** Requests whose current step the user can decide. */
+    public static function awaitingQuery(Builder $query, User $user): Builder
+    {
+        return $query->whereKey(app(LeaveApprovalService::class)->awaitingIdsFor($user));
     }
 
     public static function calculateDuration(?string $startAt, ?string $endAt, ?string $dayPart): array
