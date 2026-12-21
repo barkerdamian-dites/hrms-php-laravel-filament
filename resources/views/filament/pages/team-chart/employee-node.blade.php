@@ -44,7 +44,7 @@
             <span class="block font-semibold leading-snug text-gray-950 [overflow-wrap:anywhere] group-hover:text-primary-600 dark:text-white dark:group-hover:text-primary-400">{{ $name }}</span>
             <span class="block text-xs leading-snug text-gray-600 dark:text-gray-300">{{ $position ?? 'No position' }}</span>
             @unless ($isDepartment)
-                <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ $employee->department?->displayName() }}</span>
+                <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ $employee->department?->displayName() ?? ($employee->ministry?->is_governor_office ? 'Governor\'s Office' : 'Ministry office') }}</span>
             @endunless
         </span>
     </a>

@@ -70,6 +70,33 @@
     {{-- Departments --}}
     <div x-show="! collapsed['{{ $unit->id }}']" x-collapse class="pt-4">
         <div class="org-stack space-y-2">
+            {{-- Staff who sit directly under the ministry, not in a department (e.g. Permanent Secretary, Minister) --}}
+            @if (($ministryLevel ?? collect())->isNotEmpty())
+                <div
+                    data-name="{{ $isGovernorOffice ? 'Governor\'s Office staff' : 'Ministry office' }}"
+                    x-bind:class="{ 'org-match': isMatch($el.dataset.name) }"
+                    class="org-dept org-node rounded-lg bg-primary-50/60 px-3 py-2 ring-1 ring-primary-200 dark:bg-primary-500/5 dark:ring-primary-400/20"
+                >
+                    <div class="flex items-center gap-2">
+                        <x-filament::icon icon="heroicon-m-user-circle" class="size-4 shrink-0 text-primary-500" />
+                        <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $unit->id, 'office' => 1]) }}" class="min-w-0 flex-1 text-sm font-medium leading-snug text-gray-900 hover:text-primary-600 hover:underline dark:text-gray-100 dark:hover:text-primary-400" title="Show the employee chart">
+                            {{ $isGovernorOffice ? 'Governor\'s Office staff' : 'Ministry office' }}
+                        </a>
+                        <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400">{{ $ministryLevel->count() }}</span>
+                    </div>
+                    <div class="mt-1 space-y-0.5 pl-6">
+                        @foreach ($ministryLevel->take(4) as $person)
+                            <p class="text-xs leading-snug text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
+                                <span class="font-medium text-gray-800 dark:text-gray-200">{{ $person->getTranslation('full_name', 'en') }}</span>@if ($person->position) · {{ $person->position->getTranslation('name', 'en') }}@endif
+                            </p>
+                        @endforeach
+                        @if ($ministryLevel->count() > 4)
+                            <p class="text-xs text-gray-500 dark:text-gray-400">and {{ $ministryLevel->count() - 4 }} more</p>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             @forelse ($unit->departments as $department)
                 <div
                     wire:key="department-{{ $department->id }}"

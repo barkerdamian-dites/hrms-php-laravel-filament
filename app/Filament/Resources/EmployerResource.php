@@ -265,7 +265,8 @@ class EmployerResource extends Resource
                                                     ->searchable()
                                                     ->preload()
                                                     ->disabled(fn ($get): bool => blank($get('ministry_id')))
-                                                    ->helperText(fn ($get): ?string => blank($get('ministry_id')) ? 'Choose the ministry first.' : null),
+                                                    ->placeholder('None: directly under the ministry')
+                                                    ->helperText(fn ($get): string => blank($get('ministry_id')) ? 'Choose the ministry first.' : 'Leave empty for posts directly under the ministry or the Governor\'s Office, e.g. a Permanent Secretary or Minister.'),
                                                 Select::make('position_id')
                                                     ->native(false)
                                                     ->relationship('position', 'name')

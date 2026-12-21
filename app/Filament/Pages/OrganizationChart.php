@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Concerns\HasTranslatableFields;
 use App\Models\Department;
+use App\Models\Employer;
 use App\Models\Ministry;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -38,7 +39,7 @@ class OrganizationChart extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Governor\'s Office → Ministries → Departments. Click a name to see its employee chart; drag a department onto another ministry to move it.';
+        return 'Governor\'s Office → Ministries → Departments. Staff directly under a ministry (e.g. a Permanent Secretary) are shown in its Ministry office box. Click a name to see its employee chart; drag a department onto another ministry to move it.';
     }
 
     /**
@@ -56,6 +57,13 @@ class OrganizationChart extends Page
 
         return [
             'governorOffice' => $governorOffice,
+            'ministryStaff' => Employer::query()
+                ->whereNull('department_id')
+                ->whereIn('ministry_id', $units->modelKeys())
+                ->with('position')
+                ->orderBy('full_name->en')
+                ->get()
+                ->groupBy('ministry_id'),
             'ministries' => $units->where('is_governor_office', false)->values(),
             'totals' => [
                 'ministries' => $units->where('is_governor_office', false)->count(),

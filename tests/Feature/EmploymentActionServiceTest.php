@@ -223,6 +223,39 @@ it('transfers an employee to another ministry and department', function () {
         ->and(salaryOn($this->employee, '2026-12-20'))->toBe(1000.0);
 });
 
+it('transfers an employee to a post directly under a ministry, with no department', function () {
+    Carbon::setTestNow('2026-12-17');
+    $ministry = Ministry::factory()->create();
+    $secretary = Position::create(['name' => ['en' => 'Permanent Secretary']]);
+
+    approveFully(EmploymentActionType::Transfer, [
+        'effective_from' => '2026-12-17',
+        'to_ministry_id' => $ministry->id,
+        'to_department_id' => null,
+        'to_position_id' => $secretary->id,
+    ]);
+
+    expect($this->employee->fresh())
+        ->ministry_id->toBe($ministry->id)
+        ->department_id->toBeNull()
+        ->position_id->toBe($secretary->id);
+});
+
+it('keeps the department when an action does not move the employee', function () {
+    Carbon::setTestNow('2026-12-17');
+    $senior = Position::create(['name' => ['en' => 'Senior Officer']]);
+
+    approveFully(EmploymentActionType::Promotion, [
+        'effective_from' => '2026-12-17',
+        'to_position_id' => $senior->id,
+        'salary_structure_id' => $this->structure->id,
+        'currency_code' => 'USD',
+        'basic_salary' => 1200,
+    ]);
+
+    expect($this->employee->fresh()->department_id)->toBe($this->department->id);
+});
+
 it('runs an acting appointment and restores position and pay afterwards', function () {
     Carbon::setTestNow('2026-12-17');
     $director = Position::create(['name' => ['en' => 'Director']]);
