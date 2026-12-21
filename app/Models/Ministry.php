@@ -17,7 +17,7 @@ use Spatie\Translatable\HasTranslations;
  * A ministry, or the Governor's Office at the top of the government structure.
  *
  * The Governor's Office is stored as the one ministry flagged `is_governor_office`,
- * so it can own departments, staff, leave policies, holidays and payroll like any ministry.
+ * so it can own departments, staff, leave policies and payroll like any ministry.
  */
 class Ministry extends Model
 {
@@ -79,11 +79,6 @@ class Ministry extends Model
     public function departments(): HasMany
     {
         return $this->hasMany(Department::class);
-    }
-
-    public function holidays(): HasMany
-    {
-        return $this->hasMany(Holiday::class);
     }
 
     public function employers(): HasMany

@@ -67,11 +67,6 @@ class MinistryResource extends Resource
                     ->label('Employees')
                     ->counts('employers')
                     ->sortable(),
-                TextColumn::make('holidays_count')
-                    ->label('Holidays')
-                    ->counts('holidays')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()

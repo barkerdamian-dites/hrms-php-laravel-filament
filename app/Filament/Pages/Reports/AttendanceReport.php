@@ -176,11 +176,7 @@ class AttendanceReport extends Page implements HasTable
         // Working days of the week from shift (default: all 7 if no shift configured)
         $workingDow = $shift?->days_of_week ?: [1, 2, 3, 4, 5, 6, 7];
 
-        $holidays = Holiday::where('ministry_id', $employer->ministry_id)
-            ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
-            ->pluck('date')
-            ->map(fn ($d) => $d->format('Y-m-d'))
-            ->all();
+        $holidays = Holiday::datesBetween($from, $to);
 
         $isWorkingDate = fn (string $date) => in_array(Carbon::parse($date)->dayOfWeekIso, $workingDow)
             && ! in_array($date, $holidays);
