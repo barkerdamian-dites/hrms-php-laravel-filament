@@ -13,6 +13,7 @@ use App\Filament\Resources\EmployerResource\Pages;
 use App\Filament\Resources\EmployerResource\RelationManagers;
 use App\Models\Employer;
 use App\Models\Position;
+use App\Services\DefaultManagerService;
 use App\Settings\SalaryProgressionSettings;
 use BackedEnum;
 use Filament\Actions;
@@ -21,9 +22,12 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -37,6 +41,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
 use UnitEnum;
 
@@ -267,28 +273,43 @@ class EmployerResource extends Resource
                                                     ->searchable()
                                                     ->preload()
                                                     ->live()
-                                                    ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                                    ->afterStateUpdated(function ($state, Get $get, Set $set, ?Employer $record): void {
                                                         $grade = Position::find($state)?->default_salary_grade;
 
                                                         if ($grade && static::isOnScale($get('pay_basis'))) {
                                                             $set('salary_grade', $grade);
                                                         }
+
+                                                        if (! $get('manager_set_manually') && $default = static::defaultManagerFor($get, $record)) {
+                                                            $set('manager_id', $default->id);
+                                                        }
                                                     })
                                                     ->createOptionForm(PositionResource::fields(withAccess: false)),
-                                                Select::make('manager_id')
-                                                    ->native(false)
-                                                    ->label('Manager')
-                                                    ->relationship(
-                                                        'manager',
-                                                        'full_name',
-                                                        fn ($query, $record) => $query->when(
-                                                            $record?->id,
-                                                            fn ($q) => $q->where('id', '!=', $record->id)
+                                                Group::make([
+                                                    Select::make('manager_id')
+                                                        ->native(false)
+                                                        ->label('Manager')
+                                                        ->placeholder(fn (Get $get): string => $get('manager_set_manually') ? 'Choose a manager' : 'No default manager')
+                                                        ->relationship(
+                                                            'manager',
+                                                            'full_name',
+                                                            fn ($query, $record) => $query->when(
+                                                                $record?->id,
+                                                                fn ($q) => $q->where('id', '!=', $record->id)
+                                                            )
                                                         )
-                                                    )
-                                                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('full_name', 'en'))
-                                                    ->searchable()
-                                                    ->preload(),
+                                                        ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('full_name', 'en'))
+                                                        ->searchable()
+                                                        ->preload()
+                                                        ->disabled(fn (Get $get): bool => ! $get('manager_set_manually'))
+                                                        ->dehydrated(fn (Get $get): bool => (bool) $get('manager_set_manually'))
+                                                        ->helperText(fn (Get $get, ?Employer $record): string => static::managerHelp($get, $record)),
+                                                    Toggle::make('manager_set_manually')
+                                                        ->label('Choose manager manually')
+                                                        ->default(false)
+                                                        ->live()
+                                                        ->afterStateUpdated(fn (Get $get, Set $set, ?Employer $record) => $get('manager_set_manually') ? null : $set('manager_id', static::defaultManagerFor($get, $record)?->id ?? $record?->manager_id)),
+                                                ]),
                                                 Select::make('user_id')
                                                     ->label('System login')
                                                     ->native(false)
@@ -452,6 +473,32 @@ class EmployerResource extends Resource
             ]);
     }
 
+    /** The default manager for what is currently in the form: by position, department and ministry. */
+    public static function defaultManagerFor(Get $get, ?Employer $record = null): ?Employer
+    {
+        $employee = (new Employer)->forceFill([
+            'id' => $record?->id,
+            'position_id' => $get('position_id'),
+            'department_id' => $get('department_id'),
+            'ministry_id' => $get('ministry_id'),
+        ]);
+
+        return app(DefaultManagerService::class)->defaultManagerFor($employee);
+    }
+
+    public static function managerHelp(Get $get, ?Employer $record = null): string
+    {
+        $reportsTo = Position::find($get('position_id'))?->reportsTo;
+        $default = static::defaultManagerFor($get, $record);
+        $defaultText = $default
+            ? 'Default: '.$default->getTranslation('full_name', 'en').($default->position ? ' ('.$default->position->getTranslation('name', 'en').')' : '').'.'
+            : ($reportsTo ? 'Nobody holds '.$reportsTo->getTranslation('name', 'en').' (or a post above it) in this department or ministry.' : 'This position has no default manager. Set "Reports to" on the position.');
+
+        return $get('manager_set_manually')
+            ? $defaultText.' This employee keeps the manager chosen here until switched back to the default.'
+            : $defaultText.' Updated automatically when people join, move or leave.';
+    }
+
     public static function isOnScale(mixed $payBasis): bool
     {
         return ($payBasis instanceof PayBasis ? $payBasis : PayBasis::tryFrom((string) $payBasis)) === PayBasis::Scale;
@@ -587,6 +634,21 @@ class EmployerResource extends Resource
             ])
             ->toolbarActions([
                 Actions\BulkActionGroup::make([
+                    Actions\BulkAction::make('useDefaultManager')
+                        ->label('Use default manager')
+                        ->icon(Heroicon::ArrowPath)
+                        ->requiresConfirmation()
+                        ->modalDescription('The selected employees will report to whoever holds the position their own position reports to, in their department or ministry, and follow it from now on. Where no default can be found, their current manager is kept.')
+                        ->authorize(fn (): bool => Gate::allows('update', new Employer))
+                        ->action(function (Collection $records): void {
+                            $records->each(function (Employer $employee): void {
+                                $employee->update(['manager_set_manually' => false]);
+                                app(DefaultManagerService::class)->sync($employee);
+                            });
+
+                            Notification::make()->success()->title('Managers set to the default for each position')->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
                     Actions\DeleteBulkAction::make(),
                 ]),
             ])

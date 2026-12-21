@@ -165,7 +165,7 @@ class TeamChart extends Page
                     return;
                 }
 
-                $employee->update(['manager_id' => $managerId]);
+                $employee->update(['manager_id' => $managerId, 'manager_set_manually' => true]);
 
                 Notification::make()->title('Manager changed')->success()->send();
             });

@@ -9,6 +9,7 @@ use App\Enums\MaritalStatus;
 use App\Enums\PayBasis;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\DefaultManagerService;
 use App\Services\PositionAccessService;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
@@ -49,6 +50,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'department_id',
         'position_id',
         'manager_id',
+        'manager_set_manually',
         'user_id',
         'leave_approval_chain',
         'ministry_id',
@@ -77,6 +79,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'probation_period_start_date' => 'date',
         'probation_period_end_date' => 'date',
         'contract_expiry_date' => 'date',
+        'manager_set_manually' => 'boolean',
         'pay_basis' => PayBasis::class,
         'salary_step' => 'integer',
         'increment_month' => 'integer',
@@ -126,6 +129,20 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
 
     protected static function booted(): void
     {
+        static::saved(function (Employer $employer): void {
+            if (! $employer->wasRecentlyCreated && ! $employer->wasChanged(['position_id', 'department_id', 'ministry_id', 'employment_status_id', 'manager_id', 'manager_set_manually'])) {
+                return;
+            }
+
+            $managers = app(DefaultManagerService::class);
+            $managers->sync($employer);
+
+            // Others may report to this post: re-check everyone following a default in the ministries involved.
+            if ($employer->wasRecentlyCreated || $employer->wasChanged(['position_id', 'department_id', 'ministry_id', 'employment_status_id'])) {
+                $managers->syncMinistries([$employer->ministry_id, $employer->getOriginal('ministry_id')]);
+            }
+        });
+
         static::saved(function (Employer $employer): void {
             if (! $employer->wasChanged(['position_id', 'user_id', 'employment_status_id']) && ! $employer->wasRecentlyCreated) {
                 return;
