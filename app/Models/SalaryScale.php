@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ScaleAmountPeriod;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Carbon\CarbonInterface;
@@ -18,6 +19,7 @@ class SalaryScale extends Model
     protected $fillable = [
         'name',
         'currency_code',
+        'amount_period',
         'effective_from',
         'max_step',
         'salary_structure_id',
@@ -31,6 +33,7 @@ class SalaryScale extends Model
     {
         return [
             'effective_from' => 'date',
+            'amount_period' => ScaleAmountPeriod::class,
             'max_step' => 'integer',
             'applied_at' => 'datetime',
         ];
@@ -70,6 +73,14 @@ class SalaryScale extends Model
         $amount = $this->points()->where('grade', $grade)->where('step', $step)->value('amount');
 
         return $amount === null ? null : (float) $amount;
+    }
+
+    /** The monthly basic salary for a grade and step: a twelfth of the amount when the scale lists annual salaries. */
+    public function monthlyAmountFor(?string $grade, ?int $step): ?float
+    {
+        $amount = $this->amountFor($grade, $step);
+
+        return $amount === null ? null : ($this->amount_period ?? ScaleAmountPeriod::Annual)->toMonthly($amount);
     }
 
     /** @return array<int, string> Grades in the order they were entered. */

@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\ScaleAmountPeriod;
 use App\Filament\Resources\SalaryScaleResource\Pages;
-use App\Filament\Resources\SalaryScaleResource\RelationManagers;
 use App\Models\SalaryScale;
 use App\Services\SalaryScaleFileReader;
 use App\Services\SalaryScaleService;
@@ -15,6 +15,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Notifications\Notification;
@@ -65,6 +66,13 @@ class SalaryScaleResource extends Resource
                 ->default('USD')
                 ->searchable()
                 ->required(),
+            ToggleButtons::make('amount_period')
+                ->label('Amounts in the scale are')
+                ->options(ScaleAmountPeriod::class)
+                ->default(ScaleAmountPeriod::Annual)
+                ->inline()
+                ->required()
+                ->helperText('For annual salaries, employees are paid a twelfth of the amount each month.'),
             Select::make('salary_structure_id')
                 ->label('Pay template')
                 ->native(false)
@@ -83,15 +91,6 @@ class SalaryScaleResource extends Resource
                     ->columnSpanFull()
                     ->schema([
                         ...static::detailFields(),
-                        TextInput::make('max_step')
-                            ->label('Top step')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(1)
-                            ->maxValue(50)
-                            ->default(9)
-                            ->required()
-                            ->helperText('Yearly increments stop when an employee reaches this step.'),
                         Textarea::make('notes')
                             ->rows(2)
                             ->columnSpanFull(),
@@ -106,17 +105,18 @@ class SalaryScaleResource extends Resource
                 Section::make()
                     ->columnSpanFull()
                     ->schema([
-                        Grid::make(5)->schema([
+                        Grid::make(6)->schema([
                             TextEntry::make('effective_from')->label('In force from')->date(),
                             TextEntry::make('status')->badge()->state(fn (SalaryScale $record): string => static::statusLabel($record))->color(fn (string $state): string => static::statusColor($state)),
                             TextEntry::make('currency_code')->label('Currency'),
+                            TextEntry::make('amount_period')->label('Amounts are'),
                             TextEntry::make('max_step')->label('Top step'),
                             TextEntry::make('salaryStructure.name')->label('Pay template')->placeholder('Employee\'s current'),
                         ]),
                         TextEntry::make('notes')->placeholder('—')->visible(fn (SalaryScale $record): bool => filled($record->notes)),
                     ]),
                 Section::make('Grades and steps')
-                    ->description('Monthly basic salary for each grade (rows) and step (columns).')
+                    ->description(fn (SalaryScale $record): string => ($record->amount_period === ScaleAmountPeriod::Annual ? 'Annual salary' : 'Monthly basic salary').' for each grade (rows) and step (columns). Yearly increments stop at the last step.')
                     ->columnSpanFull()
                     ->schema([
                         ViewEntry::make('matrix')
@@ -155,9 +155,10 @@ class SalaryScaleResource extends Resource
                     ->toggleable(),
             ])
             ->defaultSort('effective_from', 'desc')
+            ->recordUrl(fn (SalaryScale $record): string => static::getUrl('view', ['record' => $record]))
             ->recordActions([
-                Actions\ViewAction::make(),
-                Actions\EditAction::make(),
+                Actions\ViewAction::make()->label('Open'),
+                Actions\EditAction::make()->label('Edit details'),
                 Actions\DeleteAction::make(),
             ]);
     }
@@ -201,7 +202,11 @@ class SalaryScaleResource extends Resource
                 : 'No salary scale is in force on '.$date->toFormattedDateString().'.';
         }
 
-        return 'Monthly basic salary: '.Number::currency($amount, $scale->currency_code)." ({$scale->name})";
+        $monthly = Number::currency($scale->amount_period->toMonthly($amount), $scale->currency_code);
+
+        return $scale->amount_period === ScaleAmountPeriod::Annual
+            ? "Monthly basic salary: {$monthly} (".Number::currency($amount, $scale->currency_code)." a year, {$scale->name})"
+            : "Monthly basic salary: {$monthly} ({$scale->name})";
     }
 
     public static function statusLabel(SalaryScale $scale): string
@@ -281,7 +286,7 @@ class SalaryScaleResource extends Resource
                 }
 
                 $scale = app(SalaryScaleService::class)->createScale(
-                    collect($data)->only(['name', 'effective_from', 'currency_code', 'salary_structure_id'])->all(),
+                    collect($data)->only(['name', 'effective_from', 'currency_code', 'amount_period', 'salary_structure_id'])->all(),
                     $parsed['points'],
                 );
 
@@ -336,13 +341,6 @@ class SalaryScaleResource extends Resource
 
                 return redirect(static::getUrl('view', ['record' => $scale]));
             });
-    }
-
-    public static function getRelations(): array
-    {
-        return [
-            RelationManagers\PointsRelationManager::class,
-        ];
     }
 
     public static function getPages(): array
