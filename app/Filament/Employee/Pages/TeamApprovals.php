@@ -72,7 +72,7 @@ class TeamApprovals extends Page implements HasActions, HasSchemas, HasTable
     }
 
     /** Pending actions whose current step is this manager's. */
-    private static function awaitingQuery(Employer $manager): Builder
+    public static function awaitingQuery(Employer $manager): Builder
     {
         return EmploymentAction::query()
             ->where('status', EmploymentActionStatus::Pending)

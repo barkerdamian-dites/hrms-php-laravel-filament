@@ -10,10 +10,11 @@ use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Support\Facades\Auth;
 
-class LeaveRequestHistoryWidget extends TableWidget {
-
+class LeaveRequestHistoryWidget extends TableWidget
+{
     protected static ?int $sort = 2;
-    protected int | string | array $columnSpan = 'full';
+
+    protected int|string|array $columnSpan = 'full';
 
     protected int $employerId;
 
@@ -22,9 +23,10 @@ class LeaveRequestHistoryWidget extends TableWidget {
         $this->employerId = Auth::guard('employer')->id();
     }
 
-    public function table(Table $table): Table {
+    public function table(Table $table): Table
+    {
         return $table
-            ->heading('Leave Request History')
+            ->heading('Full leave history')
             ->query(
                 LeaveRequest::query()
                     ->with('leaveType')
@@ -34,8 +36,7 @@ class LeaveRequestHistoryWidget extends TableWidget {
             ->columns([
                 TextColumn::make('leaveType.name')
                     ->label('Type')
-                    ->formatStateUsing(fn ($record) =>
-                        $record->leaveType?->getTranslation('name', app()->getLocale())
+                    ->formatStateUsing(fn ($record) => $record->leaveType?->getTranslation('name', app()->getLocale())
                         ?: $record->leaveType?->getTranslation('name', 'en')
                     ),
                 TextColumn::make('start_at')
@@ -55,9 +56,11 @@ class LeaveRequestHistoryWidget extends TableWidget {
                         }
                         if ($record->leaveType?->default_unit === 'HOUR') {
                             $hours = round($record->duration_minutes / 60, 1);
+
                             return $hours == 1 ? '1 hr' : "{$hours} hrs";
                         }
                         $days = round($record->duration_minutes / 480, 2);
+
                         return $days == 1 ? '1 day' : "{$days} days";
                     }),
                 TextColumn::make('status')
