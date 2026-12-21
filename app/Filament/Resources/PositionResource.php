@@ -6,10 +6,11 @@ use App\Filament\Concerns\HasTranslatableFields;
 use App\Filament\Resources\PositionResource\Pages;
 use App\Models\Position;
 use BackedEnum;
+use Filament\Actions;
+use Filament\Forms\Components\Select;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -31,6 +32,12 @@ class PositionResource extends Resource
         return $schema
             ->schema([
                 static::translatableTabs('name', 'Position Name', required: true),
+                Select::make('default_salary_grade')
+                    ->label('Default salary grade')
+                    ->native(false)
+                    ->options(fn (): array => SalaryScaleResource::gradeOptions())
+                    ->searchable()
+                    ->helperText('Filled in automatically when someone is given this position, e.g. every Director on the same grade. It can still be changed for each employee.'),
             ]);
     }
 
@@ -43,6 +50,10 @@ class PositionResource extends Resource
                 TextColumn::make('name')
                     ->formatStateUsing(fn ($record) => $record->getTranslation('name', 'en'))
                     ->searchable()
+                    ->sortable(),
+                TextColumn::make('default_salary_grade')
+                    ->label('Default grade')
+                    ->placeholder('—')
                     ->sortable(),
                 TextColumn::make('employers_count')
                     ->label('Employees')
@@ -82,12 +93,13 @@ class PositionResource extends Resource
     }
 
     // Global search configuration
-    
+
     protected static bool $isGloballySearchable = true;
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    public static function getGloballySearchableAttributes(): array {
+    public static function getGloballySearchableAttributes(): array
+    {
         return ['name'];
     }
 

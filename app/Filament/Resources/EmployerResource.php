@@ -6,10 +6,14 @@ use App\Enums\DocumentType;
 use App\Enums\EmergencyContactRelation;
 use App\Enums\Gender;
 use App\Enums\MaritalStatus;
+use App\Enums\PayBasis;
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Pages\SalaryProgressionSettingsPage;
 use App\Filament\Resources\EmployerResource\Pages;
 use App\Filament\Resources\EmployerResource\RelationManagers;
 use App\Models\Employer;
+use App\Models\Position;
+use App\Settings\SalaryProgressionSettings;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Forms\Components\DatePicker;
@@ -17,12 +21,15 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
@@ -259,6 +266,14 @@ class EmployerResource extends Resource
                                                     ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en'))
                                                     ->searchable()
                                                     ->preload()
+                                                    ->live()
+                                                    ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                                        $grade = Position::find($state)?->default_salary_grade;
+
+                                                        if ($grade && static::isOnScale($get('pay_basis'))) {
+                                                            $set('salary_grade', $grade);
+                                                        }
+                                                    })
                                                     ->createOptionForm(PositionResource::form(Schema::make())->getComponents()),
                                                 Select::make('manager_id')
                                                     ->native(false)
@@ -312,6 +327,54 @@ class EmployerResource extends Resource
                                                     ->preload()
                                                     ->required()
                                                     ->createOptionForm(EmploymentStatusResource::form(Schema::make())->getComponents()),
+                                            ]),
+                                    ]),
+
+                                Section::make('Pay')
+                                    ->icon(Heroicon::Banknotes)
+                                    ->description(fn (string $operation): string => $operation === 'create'
+                                        ? 'Employees on the salary scale are paid their grade and step\'s amount from the hiring date.'
+                                        : 'Changing the grade or step here starts the new salary today. To backdate a change, use Set salary under Compensation History.')
+                                    ->schema([
+                                        ToggleButtons::make('pay_basis')
+                                            ->label('Paid by')
+                                            ->options(PayBasis::class)
+                                            ->default(PayBasis::Contract)
+                                            ->inline()
+                                            ->live()
+                                            ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                                if (static::isOnScale($state) && blank($get('salary_grade'))) {
+                                                    $set('salary_grade', Position::find($get('position_id'))?->default_salary_grade);
+                                                    $set('salary_step', $get('salary_step') ?: 1);
+                                                }
+                                            })
+                                            ->helperText('Contract workers are not on the scale; enter their salary under Compensation History.'),
+                                        Grid::make(3)
+                                            ->visible(fn (Get $get): bool => static::isOnScale($get('pay_basis')))
+                                            ->schema([
+                                                Select::make('salary_grade')
+                                                    ->label('Grade')
+                                                    ->native(false)
+                                                    ->options(fn (): array => SalaryScaleResource::gradeOptions())
+                                                    ->searchable()
+                                                    ->live()
+                                                    ->required(fn (Get $get): bool => static::isOnScale($get('pay_basis')))
+                                                    ->helperText('Filled in from the position\'s default grade, if it has one.'),
+                                                Select::make('salary_step')
+                                                    ->label('Step')
+                                                    ->native(false)
+                                                    ->options(fn (): array => SalaryScaleResource::stepOptions())
+                                                    ->default(1)
+                                                    ->live()
+                                                    ->required(fn (Get $get): bool => static::isOnScale($get('pay_basis'))),
+                                                Select::make('increment_month')
+                                                    ->label('Increment month')
+                                                    ->native(false)
+                                                    ->options(SalaryProgressionSettingsPage::monthOptions())
+                                                    ->placeholder(fn (): string => 'Default ('.SalaryProgressionSettingsPage::monthOptions()[app(SalaryProgressionSettings::class)->default_increment_month].')')
+                                                    ->helperText('The month they move up a step each year.'),
+                                                Text::make(fn (Get $get): string => SalaryScaleResource::amountLabel($get('salary_grade'), $get('salary_step')))
+                                                    ->columnSpanFull(),
                                             ]),
                                     ]),
 
@@ -375,6 +438,11 @@ class EmployerResource extends Resource
                     ->columnSpanFull()
                     ->persistTabInQueryString(),
             ]);
+    }
+
+    public static function isOnScale(mixed $payBasis): bool
+    {
+        return ($payBasis instanceof PayBasis ? $payBasis : PayBasis::tryFrom((string) $payBasis)) === PayBasis::Scale;
     }
 
     public static function table(Table $table): Table

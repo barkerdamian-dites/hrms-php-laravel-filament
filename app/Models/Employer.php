@@ -6,6 +6,7 @@ use App\Enums\EmploymentActionStatus;
 use App\Enums\EmploymentActionType;
 use App\Enums\Gender;
 use App\Enums\MaritalStatus;
+use App\Enums\PayBasis;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Filament\Models\Contracts\FilamentUser;
@@ -52,6 +53,11 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'probation_period_end_date',
         'contract_expiry_date',
         'employment_status_id',
+        'pay_basis',
+        'salary_grade',
+        'salary_step',
+        'increment_month',
+        'last_increment_on',
         'password',
         'created_by',
         'updated_by',
@@ -67,6 +73,10 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'probation_period_start_date' => 'date',
         'probation_period_end_date' => 'date',
         'contract_expiry_date' => 'date',
+        'pay_basis' => PayBasis::class,
+        'salary_step' => 'integer',
+        'increment_month' => 'integer',
+        'last_increment_on' => 'date',
     ];
 
     public function department()

@@ -63,7 +63,7 @@ class UserSeeder extends Seeder
             'AttendanceDevice', 'EmployerShift', 'Shift', 'EmploymentAction',
         ];
 
-        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow'];
+        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow', 'SalaryScale'];
 
         $hrPermissions = [];
 

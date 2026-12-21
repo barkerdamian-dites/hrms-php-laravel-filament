@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\ApprovalStatus;
 use App\Enums\ApproverType;
+use App\Enums\CompensationReason;
 use App\Enums\EmploymentActionStatus;
 use App\Enums\EmploymentActionType;
+use App\Enums\PayBasis;
 use App\Models\ApprovalWorkflow;
 use App\Models\Employer;
 use App\Models\EmployerCompensation;
@@ -26,6 +28,8 @@ use LogicException;
  */
 class EmploymentActionService
 {
+    public function __construct(private SalaryScaleService $salaryScale) {}
+
     /**
      * Create the action and its approval steps from the matching workflow.
      *
@@ -51,6 +55,7 @@ class EmploymentActionService
                     'reference_no', 'effective_from', 'effective_to', 'reason',
                     'to_ministry_id', 'to_department_id', 'to_position_id',
                     'salary_structure_id', 'currency_code', 'basic_salary', 'pay_percentage',
+                    'salary_grade', 'salary_step',
                 ])->all(),
                 'employer_id' => $employer->id,
                 'type' => $type,
@@ -262,7 +267,14 @@ class EmploymentActionService
             'position_id' => $action->to_position_id,
         ]));
 
+        if ($action->salary_grade !== null && $action->salary_step !== null) {
+            $this->salaryScale->place($employer, $action->salary_grade, $action->salary_step, $action->effective_from, CompensationReason::EmploymentAction);
+
+            return;
+        }
+
         if ($action->basic_salary !== null && $action->salary_structure_id) {
+            $employer->update(['pay_basis' => PayBasis::Contract, 'salary_grade' => null, 'salary_step' => null]);
             $this->addCompensation($employer, $action->salary_structure_id, $action->currency_code, (float) $action->basic_salary, $action->effective_from);
         }
     }
@@ -271,6 +283,12 @@ class EmploymentActionService
     {
         if ($action->to_position_id) {
             $employer->update(['position_id' => $action->to_position_id]);
+        }
+
+        if ($action->salary_grade !== null && $action->salary_step !== null) {
+            $this->salaryScale->payScaleAmount($employer, $action->salary_grade, $action->salary_step, $action->effective_from, CompensationReason::EmploymentAction, $action->effective_to);
+
+            return;
         }
 
         if ($action->basic_salary !== null && $action->salary_structure_id) {
@@ -323,12 +341,12 @@ class EmploymentActionService
 
             $previous = $action->previous_compensation_id ? EmployerCompensation::find($action->previous_compensation_id) : null;
             $payChanged = $action->type === EmploymentActionType::Acting
-                ? $action->basic_salary !== null
+                ? $action->basic_salary !== null || $action->salary_grade !== null
                 : ($action->pay_percentage ?? 100) < 100;
 
             if ($previous && $payChanged) {
                 $this->closeCompensationAfter($employer, $lastDay);
-                $this->addCompensation($employer, $previous->salary_structure_id, $previous->currency_code, (float) $previous->basic_salary, $lastDay->copy()->addDay());
+                $this->resumeSubstantivePay($employer->refresh(), $previous, $lastDay->copy()->addDay());
             }
 
             $action->update([
@@ -337,6 +355,25 @@ class EmploymentActionService
                 'reverted_at' => now(),
             ]);
         });
+    }
+
+    /**
+     * Pay the employee's own grade and step again (picking up increments or scale revisions made meanwhile),
+     * or the salary they had before when they are not on the scale.
+     */
+    private function resumeSubstantivePay(Employer $employer, EmployerCompensation $previous, CarbonInterface $from): void
+    {
+        if ($employer->pay_basis === PayBasis::Scale && $employer->salary_grade !== null && $employer->salary_step !== null) {
+            try {
+                $this->salaryScale->payScaleAmount($employer, $employer->salary_grade, $employer->salary_step, $from, CompensationReason::EmploymentAction);
+
+                return;
+            } catch (LogicException) {
+                // The scale has no amount for this placement; fall back to the salary paid before.
+            }
+        }
+
+        $this->addCompensation($employer, $previous->salary_structure_id, $previous->currency_code, (float) $previous->basic_salary, $from);
     }
 
     private function compensationOn(Employer $employer, CarbonInterface $date): ?EmployerCompensation
@@ -357,6 +394,7 @@ class EmploymentActionService
             'basic_salary' => $salary,
             'effective_from' => $from->toDateString(),
             'effective_to' => $to?->toDateString(),
+            'change_reason' => CompensationReason::EmploymentAction,
         ]);
     }
 
