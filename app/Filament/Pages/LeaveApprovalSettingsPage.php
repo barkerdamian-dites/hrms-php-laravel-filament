@@ -43,16 +43,16 @@ class LeaveApprovalSettingsPage extends SettingsPage
     {
         return $schema
             ->components([
-                Section::make('Final approver')
-                    ->description('Every employee\'s default leave approval chain is their managers up to the head of their department (or ministry), then this final approver. An employee\'s chain can be changed on their employee page, under Leave Approval.')
+                Section::make('When nobody can approve')
+                    ->description('Each employee\'s leave goes through their own chain (managers up to the head of their department or ministry), then the final approver set on each leave policy. If nobody can give the top approval (the head\'s post is vacant with nobody acting, nobody has the final role, or the employee has no manager), the request goes to this approver instead of being approved automatically.')
                     ->columns(2)
                     ->columnSpanFull()
                     ->schema([
-                        Select::make('final_role_id')
-                            ->label('Final approval')
+                        Select::make('fallback_role_id')
+                            ->label('Fallback approver')
                             ->native(false)
                             ->options(fn (): array => static::roleOptions())
-                            ->helperText('Anyone with this role can give final approval. Give the role to a position (e.g. Permanent Secretary) so whoever holds or acts in it can approve.'),
+                            ->helperText('Anyone with this role can approve these requests. Super admins can always approve.'),
                     ]),
             ]);
     }

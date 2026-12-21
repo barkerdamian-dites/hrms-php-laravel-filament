@@ -5,15 +5,20 @@ namespace App\Filament\Resources;
 use App\Enums\LeaveAccrualStartRule;
 use App\Enums\LeaveAccrualUnit;
 use App\Filament\Resources\LeavePolicyResource\Pages;
+use App\Models\Department;
 use App\Models\LeavePolicy;
 use App\Models\LeaveType;
 use App\Models\Ministry;
+use App\Models\Position;
 use BackedEnum;
+use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Actions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -23,6 +28,8 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
 use UnitEnum;
 
 class LeavePolicyResource extends Resource
@@ -167,11 +174,65 @@ class LeavePolicyResource extends Resource
 
                 Section::make('Approval')
                     ->compact()
+                    ->columnSpanFull()
                     ->schema([
                         Toggle::make('requires_approval')
                             ->label('Needs approval')
                             ->default(true)
-                            ->helperText('If on, requests go through the employee\'s leave approval chain (their managers, then the final approver). Each employee\'s chain can be changed on their employee page. If off, requests are approved straight away.'),
+                            ->live()
+                            ->helperText('If on, requests go through the employee\'s leave approval chain (their managers up to the head of their department or ministry), then the final approval below. Each employee\'s chain can be changed on their employee page. If off, requests are approved straight away.'),
+                        ToggleButtons::make('final_approver')
+                            ->label('Final approval')
+                            ->visible(fn (Get $get): bool => (bool) $get('requires_approval'))
+                            ->options([
+                                LeavePolicy::FINAL_UNIT_HEAD => 'Head of unit',
+                                LeavePolicy::FINAL_ROLE => 'A role (e.g. HR)',
+                                LeavePolicy::FINAL_POSITION => 'A position (e.g. Permanent Secretary)',
+                            ])
+                            ->icons([
+                                LeavePolicy::FINAL_UNIT_HEAD => Heroicon::BuildingOffice,
+                                LeavePolicy::FINAL_ROLE => Heroicon::UserGroup,
+                                LeavePolicy::FINAL_POSITION => Heroicon::Briefcase,
+                            ])
+                            ->inline()
+                            ->default(LeavePolicy::FINAL_ROLE)
+                            ->required()
+                            ->live()
+                            ->helperText(fn (Get $get): string => match ($get('final_approver')) {
+                                LeavePolicy::FINAL_UNIT_HEAD => 'Approval stops with the head of the employee\'s department or ministry.',
+                                LeavePolicy::FINAL_POSITION => 'After the employee\'s chain, whoever holds this position (or is acting in it) gives final approval.',
+                                default => 'After the employee\'s chain, anyone with this role gives final approval.',
+                            }),
+                        Select::make('final_role_id')
+                            ->label('Role')
+                            ->visible(fn (Get $get): bool => $get('requires_approval') && $get('final_approver') === LeavePolicy::FINAL_ROLE)
+                            ->native(false)
+                            ->options(fn (): array => Role::query()->where('name', '!=', Utils::getSuperAdminName())->orderBy('name')->get()->mapWithKeys(fn (Role $role): array => [$role->id => Str::headline($role->name)])->all())
+                            ->required(),
+                        Grid::make(['default' => 1, 'sm' => 3])
+                            ->visible(fn (Get $get): bool => $get('requires_approval') && $get('final_approver') === LeavePolicy::FINAL_POSITION)
+                            ->schema([
+                                Select::make('final_position_id')
+                                    ->label('Position')
+                                    ->native(false)
+                                    ->searchable()
+                                    ->options(fn (): array => Position::all()->mapWithKeys(fn (Position $position): array => [$position->id => $position->getTranslation('name', 'en')])->all())
+                                    ->required(),
+                                Select::make('final_ministry_id')
+                                    ->label('In')
+                                    ->native(false)
+                                    ->searchable()
+                                    ->placeholder('The employee\'s own ministry')
+                                    ->options(fn (): array => Ministry::query()->hierarchyOrder()->get()->mapWithKeys(fn (Ministry $ministry): array => [$ministry->id => $ministry->displayName()])->all())
+                                    ->live()
+                                    ->afterStateUpdated(fn (Set $set) => $set('final_department_id', null)),
+                                Select::make('final_department_id')
+                                    ->label('Department')
+                                    ->native(false)
+                                    ->placeholder('Whole ministry')
+                                    ->visible(fn (Get $get): bool => filled($get('final_ministry_id')))
+                                    ->options(fn (Get $get): array => Department::where('ministry_id', $get('final_ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all()),
+                            ]),
                     ]),
             ]);
     }
@@ -201,9 +262,11 @@ class LeavePolicyResource extends Resource
                     ->label('Carryover')
                     ->boolean()
                     ->sortable(),
-                IconColumn::make('requires_approval')
-                    ->label('Approval')
-                    ->boolean(),
+                TextColumn::make('final_approval')
+                    ->label('Final approval')
+                    ->state(fn (LeavePolicy $record): string => $record->requires_approval ? $record->finalApproverLabel() : 'No approval needed')
+                    ->badge()
+                    ->color(fn (LeavePolicy $record): string => $record->requires_approval ? 'info' : 'gray'),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
