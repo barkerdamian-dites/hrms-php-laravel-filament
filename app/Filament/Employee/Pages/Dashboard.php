@@ -6,6 +6,7 @@ use App\Enums\AttendanceEventType;
 use App\Enums\LeaveRequestStatus;
 use App\Models\AttendanceEvent;
 use App\Models\Employer;
+use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Services\LeaveSummaryService;
 use BackedEnum;
@@ -62,6 +63,7 @@ class Dashboard extends Page
             'balances' => $summary->balances($employee)->reject(fn (array $row): bool => $row['is_annual']),
             'requests' => $summary->recentRequests($employee, 5),
             'office' => $summary->officeToday($employee),
+            'holidays' => Holiday::query()->whereDate('date', '>=', today())->whereDate('date', '<=', today()->addYear())->orderBy('date')->limit(6)->get(),
             'manager' => $this->managerData($employee),
         ];
     }
