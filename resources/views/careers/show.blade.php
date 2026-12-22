@@ -10,9 +10,15 @@
     @if (session('application_submitted'))
         <div class="mt-4 rounded-xl border border-green-300 bg-green-50 p-5 text-green-900" role="status">
             <p class="text-lg font-semibold">Application received</p>
-            <p class="mt-1 text-sm">
-                Thank you for applying for {{ $jobPosition->title }}. We'll review your application and contact you by email.
-                <a href="{{ route('careers.index') }}" class="font-medium underline">See other openings</a>
+            <p class="mt-1 text-sm">Thank you for applying for {{ $jobPosition->title }}. We'll review your application and contact you by email.</p>
+            <div class="mt-4 rounded-lg border border-green-300 bg-white p-4">
+                <p class="text-sm">Your application code</p>
+                <p class="mt-1 select-all font-mono text-2xl font-semibold tracking-wider">{{ session('application_submitted') }}</p>
+                <p class="mt-2 text-sm">Write this down or take a screenshot. It is only shown once, and you need it with your last name to check your status.</p>
+            </div>
+            <p class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+                <a href="{{ route('careers.status') }}" class="underline">Check application status</a>
+                <a href="{{ route('careers.index') }}" class="underline">See other openings</a>
             </p>
         </div>
     @endif
@@ -66,7 +72,7 @@
 
                 @if ($errors->any())
                     <div class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
-                        Please fix the highlighted fields and try again. You'll need to choose your resume again.
+                        Please fix the highlighted fields and try again. You'll need to choose your files again.
                     </div>
                 @endif
 
@@ -119,6 +125,14 @@
                         @error('cover_letter') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
 
+                    <div>
+                        <label for="cover_letter_file" class="block text-sm font-medium text-stone-700">Or upload your cover letter <span class="font-normal text-stone-400">(optional)</span></label>
+                        <input id="cover_letter_file" name="cover_letter_file" type="file" accept=".pdf,.doc,.docx"
+                               class="mt-1 block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-stone-800 hover:file:bg-stone-200">
+                        <p class="mt-1 text-xs text-stone-500">PDF or Word, up to 5 MB.</p>
+                        @error('cover_letter_file') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
                     @if ($questions)
                         <div class="space-y-5 border-t border-stone-200 pt-5">
                             <div>
@@ -160,6 +174,7 @@
                 @unless (session('application_submitted'))
                     <a href="#apply" class="mt-5 block rounded-lg bg-stone-900 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-stone-700">Apply now</a>
                 @endunless
+                <a href="{{ route('careers.status') }}" class="mt-4 block text-center text-sm font-medium text-stone-600 underline hover:text-stone-900">Already applied? Check your status</a>
             </div>
         </aside>
     </div>

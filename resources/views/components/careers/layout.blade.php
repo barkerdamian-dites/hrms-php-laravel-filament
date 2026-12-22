@@ -16,7 +16,10 @@
             <a href="{{ route('careers.index') }}" class="text-lg font-semibold tracking-tight text-stone-900">
                 {{ config('app.name') }} <span class="font-normal text-stone-500">Careers</span>
             </a>
-            <a href="{{ route('careers.index') }}" class="text-sm font-medium text-stone-600 hover:text-stone-900">All openings</a>
+            <nav class="flex gap-5 text-right">
+                <a href="{{ route('careers.index') }}" class="text-sm font-medium text-stone-600 hover:text-stone-900">All openings</a>
+                <a href="{{ route('careers.status') }}" class="text-sm font-medium text-stone-600 hover:text-stone-900">Application status</a>
+            </nav>
         </div>
     </header>
 

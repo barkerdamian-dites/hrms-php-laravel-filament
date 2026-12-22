@@ -100,7 +100,7 @@ class JobPosition extends Model
         $slug = $base;
         $suffix = 2;
 
-        while (static::where('slug', $slug)->exists()) {
+        while ($slug === 'application-status' || static::where('slug', $slug)->exists()) {
             $slug = "{$base}-{$suffix}";
             $suffix++;
         }

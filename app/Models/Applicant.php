@@ -34,6 +34,7 @@ class Applicant extends Model
         'phone',
         'resume_path',
         'cover_letter',
+        'cover_letter_path',
         'form_answers',
         'status',
         'notes',
@@ -50,6 +51,45 @@ class Applicant extends Model
             'rating' => 'integer',
             'form_answers' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Applicant $applicant): void {
+            $applicant->reference ??= static::newReference();
+        });
+    }
+
+    /** A code the applicant uses to look up their application. Leaves out characters that are easily mixed up. */
+    public static function newReference(): string
+    {
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        do {
+            $characters = '';
+            for ($i = 0; $i < 10; $i++) {
+                $characters .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $reference = static::formatReference($characters);
+        } while (static::where('reference', $reference)->exists());
+
+        return $reference;
+    }
+
+    /** Accepts a code typed in any case, with or without the dash. */
+    public static function formatReference(string $code): string
+    {
+        $characters = Str::upper(preg_replace('/[^a-z0-9]/i', '', $code) ?? '');
+
+        return substr($characters, 0, 5).'-'.substr($characters, 5);
+    }
+
+    public static function findForApplicant(string $lastName, string $code): ?self
+    {
+        $normalise = fn (string $name): string => Str::lower(Str::ascii(Str::squish($name)));
+        $applicant = static::with('jobPosition.ministry')->where('reference', static::formatReference($code))->first();
+
+        return $applicant && $normalise($applicant->last_name) === $normalise($lastName) ? $applicant : null;
     }
 
     public function getActivitylogOptions(): LogOptions
@@ -77,16 +117,33 @@ class Applicant extends Model
         return $this->status === ApplicantStatus::Hired && $this->employer_id === null;
     }
 
-    public function hasResume(): bool
+    /** @param  string  $document  "resume" or "cover-letter" */
+    public function documentPath(string $document): ?string
     {
-        return filled($this->resume_path) && Storage::disk(self::RESUME_DISK)->exists($this->resume_path);
+        return match ($document) {
+            'resume' => $this->resume_path,
+            'cover-letter' => $this->cover_letter_path,
+            default => null,
+        };
     }
 
-    public function resumeDownloadName(): string
+    public function hasDocument(string $document): bool
     {
-        $extension = pathinfo((string) $this->resume_path, PATHINFO_EXTENSION);
+        $path = $this->documentPath($document);
 
-        return Str::slug($this->full_name).'-resume'.($extension ? ".{$extension}" : '');
+        return filled($path) && Storage::disk(self::RESUME_DISK)->exists($path);
+    }
+
+    public function documentDownloadName(string $document): string
+    {
+        $extension = pathinfo((string) $this->documentPath($document), PATHINFO_EXTENSION);
+
+        return Str::slug($this->full_name).'-'.$document.($extension ? ".{$extension}" : '');
+    }
+
+    public function hasResume(): bool
+    {
+        return $this->hasDocument('resume');
     }
 
     /**
