@@ -273,7 +273,7 @@ class ApplicantResource extends Resource
             ->fillForm(fn (Applicant $record): array => [
                 'email' => $record->email,
                 'phone_number_1' => $record->phone,
-                'ministry_id' => $record->jobPosition?->department?->ministry_id ?? Ministry::governorOffice()->id,
+                'ministry_id' => $record->jobPosition?->ministry_id ?? Ministry::governorOffice()->id,
                 'department_id' => $record->jobPosition?->department_id,
                 'position_id' => $record->jobPosition?->position_id,
                 'hire_date' => today()->toDateString(),

@@ -8,8 +8,10 @@ use App\Filament\Resources\ApplicantResource\Pages\ListApplicants;
 use App\Filament\Resources\JobPositionResource\Pages\CreateJobPosition;
 use App\Filament\Resources\JobPositionResource\Pages\ListJobPositions;
 use App\Models\Applicant;
+use App\Models\Department;
 use App\Models\Employer;
 use App\Models\JobPosition;
+use App\Models\Ministry;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -42,6 +44,7 @@ it('creates a published job position and stamps the publish date', function () {
     Livewire::test(CreateJobPosition::class)
         ->fillForm([
             'title' => 'HR Generalist',
+            'ministry_id' => Ministry::governorOffice()->id,
             'location' => 'Erbil',
             'employment_type' => 'full_time',
             'description' => 'Support the HR team.',
@@ -175,4 +178,64 @@ it('rejects conversion when the email or phone already belongs to an employee', 
 
     expect(Employer::count())->toBe(1)
         ->and($second->refresh()->employer_id)->toBeNull();
+});
+
+it('creates an opening directly under a ministry or the Governor\'s Office, or in one of its departments', function (bool $governorOffice, bool $inDepartment) {
+    $ministry = $governorOffice ? Ministry::governorOffice() : Ministry::factory()->create();
+    $department = $inDepartment ? Department::factory()->for($ministry)->create() : null;
+
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(['ministry_id' => $ministry->id])
+        ->fillForm([
+            'title' => 'Permanent Secretary',
+            'department_id' => $department?->id,
+            'employment_type' => 'full_time',
+            'description' => 'Lead the ministry.',
+            'status' => 'draft',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(JobPosition::sole())->ministry_id->toBe($ministry->id)->department_id->toBe($department?->id);
+})->with([
+    'ministry' => [false, false],
+    'ministry department' => [false, true],
+    'Governor\'s Office' => [true, false],
+    'Governor\'s Office department' => [true, true],
+]);
+
+it('requires a ministry and only accepts its own departments', function () {
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(['title' => 'Clerk', 'description' => 'Filing.'])
+        ->call('create')
+        ->assertHasFormErrors(['ministry_id' => 'required']);
+
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(['ministry_id' => Ministry::factory()->create()->id])
+        ->fillForm(['title' => 'Clerk', 'description' => 'Filing.', 'department_id' => Department::factory()->create()->id])
+        ->call('create')
+        ->assertHasFormErrors(['department_id']);
+});
+
+it('keeps an opening in the same ministry as its department, even when the department moves', function () {
+    $department = Department::factory()->create();
+    $opening = JobPosition::factory()->create(['department_id' => $department->id]);
+    $newMinistry = Ministry::factory()->create();
+
+    expect($opening->ministry_id)->toBe($department->ministry_id);
+
+    $department->moveToMinistry($newMinistry);
+
+    expect($opening->fresh()->ministry_id)->toBe($newMinistry->id);
+});
+
+it('prefills the opening\'s ministry when hiring for a post with no department', function () {
+    $ministry = Ministry::factory()->create();
+    $applicant = Applicant::factory()->hired()->create([
+        'job_position_id' => JobPosition::factory()->create(['ministry_id' => $ministry->id])->id,
+    ]);
+
+    Livewire::test(ListApplicants::class)
+        ->mountAction(TestAction::make('convertToEmployee')->table($applicant))
+        ->assertSchemaStateSet(['ministry_id' => $ministry->id, 'department_id' => null]);
 });
