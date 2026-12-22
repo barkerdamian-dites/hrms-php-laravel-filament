@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ApplicationQuestionType;
 use App\Enums\EmploymentType;
 use App\Enums\JobPositionStatus;
 use App\Models\Concerns\HasActivityLogging;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -23,6 +25,9 @@ class JobPosition extends Model
 
     /** @use HasFactory<JobPositionFactory> */
     use HasFactory;
+
+    /** Adverts stay private until the opening is published, so they are served through the careers site. */
+    public const ADVERT_DISK = 'local';
 
     protected $fillable = [
         'title',
@@ -35,6 +40,10 @@ class JobPosition extends Model
         'salary_range',
         'description',
         'requirements',
+        'advert_files',
+        'advert_file_names',
+        'has_application_form',
+        'application_questions',
         'status',
         'published_at',
         'closes_at',
@@ -49,6 +58,10 @@ class JobPosition extends Model
             'status' => JobPositionStatus::class,
             'published_at' => 'datetime',
             'closes_at' => 'date',
+            'advert_files' => 'array',
+            'advert_file_names' => 'array',
+            'has_application_form' => 'boolean',
+            'application_questions' => 'array',
         ];
     }
 
@@ -65,7 +78,20 @@ class JobPosition extends Model
             if ($jobPosition->department_id && $jobPosition->isDirty(['department_id', 'ministry_id'])) {
                 $jobPosition->ministry_id = Department::whereKey($jobPosition->department_id)->value('ministry_id');
             }
+
+            if ($jobPosition->isDirty('application_questions')) {
+                $jobPosition->application_questions = static::withQuestionIds($jobPosition->application_questions ?? []);
+            }
         });
+
+        static::updated(function (JobPosition $jobPosition): void {
+            if ($jobPosition->wasChanged('advert_files')) {
+                $before = json_decode((string) ($jobPosition->getPrevious()['advert_files'] ?? '[]'), true) ?? [];
+                Storage::disk(self::ADVERT_DISK)->delete(array_diff($before, $jobPosition->advert_files ?? []));
+            }
+        });
+
+        static::deleted(fn (JobPosition $jobPosition) => Storage::disk(self::ADVERT_DISK)->delete($jobPosition->advert_files ?? []));
     }
 
     public static function uniqueSlug(string $title): string
@@ -112,6 +138,66 @@ class JobPosition extends Model
     public function applicants(): HasMany
     {
         return $this->hasMany(Applicant::class);
+    }
+
+    /**
+     * Give every question its own lasting id, so answers stay matched to it when questions are edited or reordered.
+     *
+     * @param  array<int|string, array<string, mixed>>  $questions
+     * @return array<int, array<string, mixed>>
+     */
+    private static function withQuestionIds(array $questions): array
+    {
+        $used = [];
+
+        return array_map(function (array $question) use (&$used): array {
+            if (blank($question['id'] ?? null) || in_array($question['id'], $used, true)) {
+                $question['id'] = (string) Str::ulid();
+            }
+            $used[] = $question['id'];
+
+            return $question;
+        }, array_values($questions));
+    }
+
+    /**
+     * The questions applicants must be shown. Empty when the opening has no application form.
+     *
+     * @return array<int, array{id: string, label: string, type: ApplicationQuestionType, required: bool, help: ?string, choices: array<int, string>}>
+     */
+    public function formQuestions(): array
+    {
+        if (! $this->has_application_form) {
+            return [];
+        }
+
+        return array_map(fn (array $question): array => [
+            'id' => $question['id'],
+            'label' => $question['label'],
+            'type' => ApplicationQuestionType::from($question['type']),
+            'required' => (bool) ($question['required'] ?? false),
+            'help' => $question['help'] ?? null,
+            'choices' => array_values($question['choices'] ?? []),
+        ], $this->application_questions ?? []);
+    }
+
+    /**
+     * Uploaded advert documents that exist on disk.
+     *
+     * @return array<int, array{file: string, path: string, name: string, is_pdf: bool}>
+     */
+    public function advertDocuments(): array
+    {
+        return collect($this->advert_files ?? [])
+            ->filter(fn (string $path): bool => Storage::disk(self::ADVERT_DISK)->exists($path))
+            ->map(fn (string $path): array => [
+                'file' => basename($path),
+                'path' => $path,
+                'name' => $this->advert_file_names[$path] ?? basename($path),
+                'is_pdf' => strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'pdf',
+            ])
+            ->values()
+            ->all();
     }
 
     /** Published and not past its closing date. */

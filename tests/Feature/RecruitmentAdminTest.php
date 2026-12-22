@@ -6,6 +6,7 @@ use App\Enums\JobPositionStatus;
 use App\Filament\Resources\ApplicantResource\Pages\EditApplicant;
 use App\Filament\Resources\ApplicantResource\Pages\ListApplicants;
 use App\Filament\Resources\JobPositionResource\Pages\CreateJobPosition;
+use App\Filament\Resources\JobPositionResource\Pages\EditJobPosition;
 use App\Filament\Resources\JobPositionResource\Pages\ListJobPositions;
 use App\Models\Applicant;
 use App\Models\Department;
@@ -15,6 +16,7 @@ use App\Models\Ministry;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -238,4 +240,91 @@ it('prefills the opening\'s ministry when hiring for a post with no department',
     Livewire::test(ListApplicants::class)
         ->mountAction(TestAction::make('convertToEmployee')->table($applicant))
         ->assertSchemaStateSet(['ministry_id' => $ministry->id, 'department_id' => null]);
+});
+
+/** @param  array<string, mixed>  $overrides */
+function openingFormData(array $overrides = []): array
+{
+    return [
+        'title' => 'Clerk',
+        'ministry_id' => Ministry::governorOffice()->id,
+        'employment_type' => 'full_time',
+        'status' => 'draft',
+        ...$overrides,
+    ];
+}
+
+it('accepts an uploaded advert instead of typed text', function () {
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(openingFormData())
+        ->call('create')
+        ->assertHasFormErrors(['description' => 'required']);
+
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(openingFormData(['advert_files' => [UploadedFile::fake()->create('Clerk advert.pdf', 50, 'application/pdf')]]))
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $document = JobPosition::sole()->advertDocuments()[0];
+
+    expect($document)->name->toBe('Clerk advert.pdf')->is_pdf->toBeTrue();
+});
+
+it('only accepts PDF and Word adverts', function () {
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(openingFormData(['advert_files' => [UploadedFile::fake()->create('advert.html', 5, 'text/html')]]))
+        ->call('create')
+        ->assertHasFormErrors(['advert_files']);
+});
+
+it('deletes advert files that are removed from an opening', function () {
+    $disk = Storage::disk(JobPosition::ADVERT_DISK);
+    $disk->put('job-adverts/a.pdf', 'a');
+    $disk->put('job-adverts/b.pdf', 'b');
+    $opening = JobPosition::factory()->create(['advert_files' => ['job-adverts/a.pdf', 'job-adverts/b.pdf']]);
+
+    $opening->update(['advert_files' => ['job-adverts/b.pdf']]);
+    $disk->assertMissing('job-adverts/a.pdf')->assertExists('job-adverts/b.pdf');
+
+    $opening->delete();
+    $disk->assertMissing('job-adverts/b.pdf');
+});
+
+it('builds an application form and keeps question ids when it is edited', function () {
+    $question = ['label' => 'Own transport?', 'type' => 'yes_no', 'required' => true];
+
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(openingFormData(['description' => 'Text', 'has_application_form' => true, 'application_questions' => []]))
+        ->call('create')
+        ->assertHasFormErrors(['application_questions']);
+
+    Livewire::test(CreateJobPosition::class)
+        ->fillForm(openingFormData(['description' => 'Text', 'has_application_form' => true, 'application_questions' => [$question]]))
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $opening = JobPosition::sole();
+    $id = $opening->formQuestions()[0]['id'];
+
+    expect($id)->not->toBeEmpty();
+
+    Livewire::test(EditJobPosition::class, ['record' => $opening->getRouteKey()])
+        ->fillForm(['title' => 'Senior Clerk'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($opening->refresh()->formQuestions()[0]['id'])->toBe($id);
+});
+
+it('lets an admin preview a draft and read an applicant\'s answers', function () {
+    $draft = JobPosition::factory()->create();
+    $this->withoutVite()->get(route('careers.show', $draft))->assertOk()->assertSee('Preview.');
+
+    $applicant = Applicant::factory()->create(['form_answers' => [
+        ['question' => 'Own transport?', 'type' => 'yes_no', 'answer' => 'Yes'],
+        ['question' => 'When can you start?', 'type' => 'date', 'answer' => '2027-02-01'],
+    ]]);
+
+    Livewire::test(EditApplicant::class, ['record' => $applicant->getRouteKey()])
+        ->assertSee(['Own transport?', '1 February 2027']);
 });

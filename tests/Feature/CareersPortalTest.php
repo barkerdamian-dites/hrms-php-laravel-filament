@@ -161,3 +161,105 @@ it('shows the ministry of an opening that has no department', function () {
     $this->get(route('careers.index'))->assertOk()->assertSee('Ministry of Tourism');
     $this->get(route('careers.show', $jobPosition))->assertOk()->assertSee('Ministry of Tourism');
 });
+
+/** @param  array<string, mixed>  $overrides */
+function careersApplication(array $overrides = []): array
+{
+    return [
+        'first_name' => 'Lana',
+        'last_name' => 'Aziz',
+        'email' => 'lana@example.com',
+        'phone' => '+1 264 497 1234',
+        'resume' => UploadedFile::fake()->create('cv.pdf', 100, 'application/pdf'),
+        ...$overrides,
+    ];
+}
+
+function openingWithForm(): JobPosition
+{
+    return JobPosition::factory()->published()->create([
+        'has_application_form' => true,
+        'application_questions' => [
+            ['id' => 'licence', 'label' => 'Do you hold a driver licence?', 'type' => 'yes_no', 'required' => true],
+            ['id' => 'skills', 'label' => 'Which tools do you use?', 'type' => 'multiple_choice', 'required' => true, 'choices' => ['Word', 'Excel']],
+            ['id' => 'start', 'label' => 'When can you start?', 'type' => 'date', 'required' => false],
+        ],
+    ]);
+}
+
+it('shows and serves the advert documents of a published opening', function () {
+    Storage::disk(JobPosition::ADVERT_DISK)->put('job-adverts/a.pdf', '%PDF-1.4');
+    Storage::disk(JobPosition::ADVERT_DISK)->put('job-adverts/b.docx', 'word');
+
+    $opening = JobPosition::factory()->published()->create([
+        'description' => null,
+        'advert_files' => ['job-adverts/a.pdf', 'job-adverts/b.docx'],
+        'advert_file_names' => ['job-adverts/a.pdf' => 'Advert.pdf', 'job-adverts/b.docx' => 'Duties.docx'],
+    ]);
+
+    $this->get(route('careers.show', $opening))
+        ->assertOk()
+        ->assertSee(['Advert.pdf', 'Duties.docx'])
+        ->assertSee(route('careers.word-document', [$opening, 'b.docx']))
+        ->assertDontSee('About the role');
+
+    $this->get(route('careers.document', [$opening, 'a.pdf']))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'inline; filename=Advert.pdf');
+
+    $this->get(route('careers.document', [$opening, 'a.pdf']).'?download=1')->assertDownload('Advert.pdf');
+    $this->get(route('careers.word-document', [$opening, 'b.docx']))->assertOk()->assertSee('docx-viewer');
+    $this->get(route('careers.word-document', [$opening, 'a.pdf']))->assertNotFound();
+    $this->get(route('careers.document', [$opening, 'other.pdf']))->assertNotFound();
+});
+
+it('keeps the advert documents of a draft private', function () {
+    Storage::disk(JobPosition::ADVERT_DISK)->put('job-adverts/a.pdf', '%PDF-1.4');
+    $draft = JobPosition::factory()->create(['advert_files' => ['job-adverts/a.pdf']]);
+
+    $this->get(route('careers.document', [$draft, 'a.pdf']))->assertNotFound();
+});
+
+it('requires the application form to be answered', function () {
+    $opening = openingWithForm();
+
+    $this->get(route('careers.show', $opening))->assertOk()->assertSee(['Do you hold a driver licence?', 'Excel']);
+
+    $this->post(route('careers.apply', $opening), careersApplication())
+        ->assertRedirect(route('careers.show', $opening).'#apply')
+        ->assertSessionHasErrors(['answers.licence', 'answers.skills'])
+        ->assertSessionDoesntHaveErrors('answers.start');
+
+    $this->post(route('careers.apply', $opening), careersApplication([
+        'answers' => ['licence' => 'Maybe', 'skills' => ['Photoshop'], 'start' => 'soon'],
+    ]))->assertSessionHasErrors(['answers.licence', 'answers.skills.0', 'answers.start']);
+
+    expect(Applicant::count())->toBe(0);
+});
+
+it('keeps the answers with the application even after the form changes', function () {
+    $opening = openingWithForm();
+
+    $this->post(route('careers.apply', $opening), careersApplication([
+        'answers' => ['licence' => 'Yes', 'skills' => ['Excel'], 'unknown' => 'ignored'],
+    ]))->assertSessionHasNoErrors();
+
+    $opening->update(['application_questions' => []]);
+
+    expect(Applicant::sole()->form_answers)->toBe([
+        ['question' => 'Do you hold a driver licence?', 'type' => 'yes_no', 'answer' => 'Yes'],
+        ['question' => 'Which tools do you use?', 'type' => 'multiple_choice', 'answer' => ['Excel']],
+        ['question' => 'When can you start?', 'type' => 'date', 'answer' => null],
+    ]);
+});
+
+it('does not ask the questions when the form is switched off', function () {
+    $opening = openingWithForm();
+    $opening->update(['has_application_form' => false]);
+
+    $this->get(route('careers.show', $opening))->assertDontSee('Do you hold a driver licence?');
+    $this->post(route('careers.apply', $opening), careersApplication())->assertSessionHasNoErrors();
+
+    expect(Applicant::sole()->form_answers)->toBeNull();
+});
