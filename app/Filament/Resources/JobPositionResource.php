@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\ApplicationQuestionType;
 use App\Enums\EmploymentType;
 use App\Enums\JobPositionStatus;
 use App\Filament\Resources\JobPositionResource\Pages;
@@ -13,9 +14,14 @@ use BackedEnum;
 use Filament\Actions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\MarkdownEditor;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
@@ -104,13 +110,89 @@ class JobPositionResource extends Resource
                             ]),
                     ]),
                 Section::make('Advertisement')
+                    ->description('Type the advert, upload it as a document, or do both.')
                     ->icon(Heroicon::DocumentText)
                     ->schema([
+                        FileUpload::make('advert_files')
+                            ->label('Advert documents')
+                            ->helperText('PDF or Word (.docx), up to 10 MB each. Applicants can read them on the careers page or download them.')
+                            ->disk(JobPosition::ADVERT_DISK)
+                            ->directory('job-adverts')
+                            ->visibility('private')
+                            ->multiple()
+                            ->maxFiles(5)
+                            ->maxSize(10240)
+                            ->acceptedFileTypes([
+                                'application/pdf',
+                                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                            ])
+                            ->storeFileNamesIn('advert_file_names')
+                            ->reorderable()
+                            ->appendFiles()
+                            ->downloadable()
+                            ->live()
+                            ->columnSpanFull(),
                         MarkdownEditor::make('description')
-                            ->required()
+                            ->label('About the role')
+                            ->required(fn (Get $get): bool => blank($get('advert_files')))
+                            ->validationMessages(['required' => 'Type the advert or upload it as a document.'])
                             ->columnSpanFull(),
                         MarkdownEditor::make('requirements')
                             ->columnSpanFull(),
+                    ]),
+                Section::make('Application form')
+                    ->description('Extra questions to answer when applying, on top of name, contact details and resume.')
+                    ->icon(Heroicon::ClipboardDocumentList)
+                    ->schema([
+                        Toggle::make('has_application_form')
+                            ->label('Applicants must fill in a form')
+                            ->live(),
+                        Repeater::make('application_questions')
+                            ->label('Questions')
+                            ->visible(fn (Get $get): bool => (bool) $get('has_application_form'))
+                            ->schema([
+                                Hidden::make('id'),
+                                TextInput::make('label')
+                                    ->label('Question')
+                                    ->placeholder('e.g. Do you hold a valid driver\'s licence?')
+                                    ->required()
+                                    ->maxLength(500)
+                                    ->live(onBlur: true)
+                                    ->columnSpan(2),
+                                Select::make('type')
+                                    ->label('Answer type')
+                                    ->native(false)
+                                    ->options(ApplicationQuestionType::class)
+                                    ->default(ApplicationQuestionType::ShortText->value)
+                                    ->selectablePlaceholder(false)
+                                    ->required()
+                                    ->live(),
+                                TagsInput::make('choices')
+                                    ->label('Answers to choose from')
+                                    ->placeholder('Type an answer and press Enter')
+                                    ->visible(fn (Get $get): bool => static::questionType($get('type'))?->hasChoices() ?? false)
+                                    ->required()
+                                    ->rules(['array', 'min:2'])
+                                    ->validationMessages(['min' => 'Add at least two answers to choose from.'])
+                                    ->reorderable()
+                                    ->columnSpanFull(),
+                                TextInput::make('help')
+                                    ->label('Hint shown under the question (optional)')
+                                    ->maxLength(500)
+                                    ->columnSpan(2),
+                                Toggle::make('required')
+                                    ->label('Must be answered')
+                                    ->default(true)
+                                    ->inline(false),
+                            ])
+                            ->columns(3)
+                            ->itemLabel(fn (array $state): string => filled($state['label'] ?? null) ? $state['label'] : 'New question')
+                            ->addActionLabel('Add question')
+                            ->minItems(1)
+                            ->maxItems(50)
+                            ->reorderableWithButtons()
+                            ->collapsible()
+                            ->cloneable(),
                     ]),
                 Section::make('Publishing')
                     ->icon(Heroicon::GlobeAlt)
@@ -240,15 +322,20 @@ class JobPositionResource extends Resource
             });
     }
 
+    private static function questionType(ApplicationQuestionType|string|null $type): ?ApplicationQuestionType
+    {
+        return is_string($type) ? ApplicationQuestionType::tryFrom($type) : $type;
+    }
+
     public static function viewOnCareersSiteAction(): Action
     {
         return Action::make('viewOnCareersSite')
-            ->label('View Ad')
+            ->label(fn (JobPosition $record): string => $record->isOpenForApplications() ? 'View Ad' : 'Preview Ad')
             ->icon(Heroicon::ArrowTopRightOnSquare)
             ->color('gray')
             ->url(fn (JobPosition $record): string => route('careers.show', $record))
             ->openUrlInNewTab()
-            ->visible(fn (JobPosition $record): bool => $record->status === JobPositionStatus::Published);
+            ->visible(fn (JobPosition $record): bool => $record->isOpenForApplications() || (auth()->user()?->can('update', $record) ?? false));
     }
 
     public static function getPages(): array

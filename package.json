@@ -21,6 +21,7 @@
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.2.2",
+        "docx-preview": "^0.4.1",
         "tailwindcss": "^4.2.2"
     }
 }

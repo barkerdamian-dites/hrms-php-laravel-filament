@@ -34,6 +34,7 @@ class Applicant extends Model
         'phone',
         'resume_path',
         'cover_letter',
+        'form_answers',
         'status',
         'notes',
         'rating',
@@ -47,6 +48,7 @@ class Applicant extends Model
         return [
             'status' => ApplicantStatus::class,
             'rating' => 'integer',
+            'form_answers' => 'array',
         ];
     }
 

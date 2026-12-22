@@ -27,6 +27,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -105,6 +106,13 @@ class ApplicantResource extends Resource
                         Textarea::make('cover_letter')
                             ->rows(6)
                             ->columnSpanFull(),
+                    ]),
+                Section::make('Application form')
+                    ->description('The applicant\'s answers to this opening\'s questions.')
+                    ->icon(Heroicon::ClipboardDocumentList)
+                    ->visible(fn (?Applicant $record): bool => filled($record?->form_answers))
+                    ->schema([
+                        View::make('filament.applicants.form-answers'),
                     ]),
                 Section::make('Evaluation')
                     ->icon(Heroicon::ClipboardDocumentCheck)
