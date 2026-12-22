@@ -61,9 +61,10 @@ class UserSeeder extends Seeder
             'Employer', 'Document', 'LeaveRequest', 'LeaveType', 'LeavePolicy',
             'LeaveBalances', 'LeaveLedgerEntry', 'Holiday', 'AttendanceEvent',
             'AttendanceDevice', 'EmployerShift', 'Shift', 'EmploymentAction',
+            'JobPosition', 'Applicant',
         ];
 
-        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow', 'SalaryScale'];
+        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow', 'HiringWorkflow', 'SalaryScale'];
 
         $hrPermissions = [];
 

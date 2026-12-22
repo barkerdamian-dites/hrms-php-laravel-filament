@@ -12,6 +12,7 @@ use App\Models\Employer;
 use App\Models\EmploymentStatus;
 use App\Models\Ministry;
 use App\Models\Position;
+use App\Services\HiringWorkflowService;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Actions\Action;
@@ -54,7 +55,8 @@ class ApplicantResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getModel()::where('status', ApplicantStatus::New)->count();
+        $user = auth()->user();
+        $count = $user ? count(app(HiringWorkflowService::class)->awaitingIdsFor($user)) : 0;
 
         return $count > 0 ? (string) $count : null;
     }
@@ -63,6 +65,13 @@ class ApplicantResource extends Resource
     {
         return $schema
             ->schema([
+                Section::make('Approval workflow')
+                    ->icon(Heroicon::ArrowsRightLeft)
+                    ->visibleOn('edit')
+                    ->schema([
+                        View::make('filament.applicants.workflow-progress')
+                            ->viewData(fn (Applicant $record): array => ['applicant' => $record]),
+                    ]),
                 Section::make('Application')
                     ->icon(Heroicon::Identification)
                     ->schema([
@@ -77,6 +86,7 @@ class ApplicantResource extends Resource
                             ->native(false)
                             ->label('Job Opening')
                             ->relationship('jobPosition', 'title')
+                            ->disabled(fn (?Applicant $record): bool => (bool) $record?->approvals->isNotEmpty())
                             ->searchable()
                             ->preload()
                             ->required()
@@ -137,18 +147,10 @@ class ApplicantResource extends Resource
                 Section::make('Evaluation')
                     ->icon(Heroicon::ClipboardDocumentCheck)
                     ->schema([
-                        Grid::make(2)
-                            ->schema([
-                                Select::make('status')
-                                    ->native(false)
-                                    ->options(ApplicantStatus::class)
-                                    ->default(ApplicantStatus::New)
-                                    ->required(),
-                                ToggleButtons::make('rating')
-                                    ->options([1 => '1', 2 => '2', 3 => '3', 4 => '4', 5 => '5'])
-                                    ->inline()
-                                    ->helperText('1 = weak fit, 5 = excellent fit.'),
-                            ]),
+                        ToggleButtons::make('rating')
+                            ->options([1 => '1', 2 => '2', 3 => '3', 4 => '4', 5 => '5'])
+                            ->inline()
+                            ->helperText('1 = weak fit, 5 = excellent fit.'),
                         Textarea::make('notes')
                             ->label('Interview Notes')
                             ->rows(8)
@@ -183,6 +185,10 @@ class ApplicantResource extends Resource
                 TextColumn::make('status')
                     ->badge()
                     ->sortable(),
+                TextColumn::make('stage')
+                    ->label('Waiting at')
+                    ->state(fn (Applicant $record): ?string => $record->currentApproval()?->name)
+                    ->placeholder('—'),
                 TextColumn::make('rating')
                     ->formatStateUsing(fn (?int $state): string => $state ? str_repeat('★', $state).str_repeat('☆', 5 - $state) : '—')
                     ->color('warning')
@@ -239,6 +245,10 @@ class ApplicantResource extends Resource
             ])
             ->recordActions([
                 Actions\ActionGroup::make([
+                    static::approveAction(),
+                    static::rejectAction(),
+                    static::acceptAction(),
+                    static::startWorkflowAction(),
                     static::previewResumeAction(),
                     static::downloadResumeAction(),
                     static::previewCoverLetterAction(),
@@ -254,6 +264,81 @@ class ApplicantResource extends Resource
                 ]),
             ])
             ->defaultSort('id', 'desc');
+    }
+
+    /** Approve, reject, accept and start: whichever the application's place in its workflow allows. */
+    public static function approveAction(): Action
+    {
+        return Action::make('approve')
+            ->label(fn (Applicant $record): string => 'Approve '.($record->currentApproval()?->name ?? ''))
+            ->icon(Heroicon::CheckCircle)
+            ->color('success')
+            ->visible(fn (Applicant $record): bool => app(HiringWorkflowService::class)->canDecide($record, auth()->user()))
+            ->modalHeading(fn (Applicant $record): string => "Approve {$record->full_name}: {$record->currentApproval()?->name}")
+            ->modalContent(fn (Applicant $record) => view('filament.applicants.summary', ['applicant' => $record]))
+            ->modalWidth('5xl')
+            ->modalSubmitActionLabel('Approve')
+            ->schema([Textarea::make('comment')->rows(2)])
+            ->action(function (Applicant $record, array $data): void {
+                app(HiringWorkflowService::class)->approve($record, auth()->user(), $data['comment'] ?? null);
+
+                Notification::make()->title('Approved')
+                    ->body($record->currentApproval() ? 'Next stage: '.$record->currentApproval()->name : 'Every stage has approved. The candidate can now be accepted.')
+                    ->success()->send();
+            });
+    }
+
+    public static function rejectAction(): Action
+    {
+        return Action::make('reject')
+            ->icon(Heroicon::XCircle)
+            ->color('danger')
+            ->visible(fn (Applicant $record): bool => app(HiringWorkflowService::class)->canReject($record, auth()->user()))
+            ->modalHeading(fn (Applicant $record): string => "Reject {$record->full_name}")
+            ->modalDescription('This ends the application. It cannot be undone, and the applicant will see "Not successful" on the status page. They are not shown the reason.')
+            ->modalContent(fn (Applicant $record) => view('filament.applicants.summary', ['applicant' => $record]))
+            ->modalWidth('5xl')
+            ->modalSubmitActionLabel('Reject application')
+            ->schema([Textarea::make('comment')->label('Reason for rejection')->required()->rows(3)])
+            ->action(function (Applicant $record, array $data): void {
+                app(HiringWorkflowService::class)->reject($record, auth()->user(), $data['comment']);
+
+                Notification::make()->title('Application rejected')->success()->send();
+            });
+    }
+
+    public static function acceptAction(): Action
+    {
+        return Action::make('accept')
+            ->label('Accept candidate')
+            ->icon(Heroicon::HandThumbUp)
+            ->color('success')
+            ->visible(fn (Applicant $record): bool => $record->status === ApplicantStatus::Approved)
+            ->authorize(fn (Applicant $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->requiresConfirmation()
+            ->modalHeading(fn (Applicant $record): string => "Accept {$record->full_name}?")
+            ->modalDescription('Every stage has approved. The applicant will see "Successful" on the status page, and you can then convert them to an employee.')
+            ->action(function (Applicant $record): void {
+                app(HiringWorkflowService::class)->accept($record);
+
+                Notification::make()->title('Candidate accepted')->success()->send();
+            });
+    }
+
+    public static function startWorkflowAction(): Action
+    {
+        return Action::make('startWorkflow')
+            ->label('Start workflow')
+            ->icon(Heroicon::Play)
+            ->visible(fn (Applicant $record): bool => $record->approvals->isEmpty() && ! $record->status->isFinal() && $record->jobPosition?->hiringWorkflow() !== null)
+            ->authorize(fn (Applicant $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->requiresConfirmation()
+            ->modalDescription(fn (Applicant $record): string => 'Stages: '.collect($record->jobPosition->hiringWorkflow()->steps)->pluck('name')->implode(' → '))
+            ->action(function (Applicant $record): void {
+                app(HiringWorkflowService::class)->start($record);
+
+                Notification::make()->title('Workflow started')->success()->send();
+            });
     }
 
     public static function previewResumeAction(): Action
@@ -435,6 +520,6 @@ class ApplicantResource extends Resource
     /** @return Builder<Applicant> */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['jobPosition', 'employer']);
+        return parent::getEloquentQuery()->with(['jobPosition', 'employer', 'approvals']);
     }
 }

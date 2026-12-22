@@ -3,12 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Applicant;
+use App\Services\HiringWorkflowService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** An applicant's uploaded files, for admins who may see that applicant. */
+/** An applicant's uploaded files, for admins who may see that applicant and the approver of its current stage. */
 class ApplicantDocumentController extends Controller
 {
     public function show(Applicant $applicant, string $document): StreamedResponse
@@ -42,8 +43,12 @@ class ApplicantDocumentController extends Controller
 
     private function ensureViewable(Applicant $applicant, string $document): void
     {
+        $employee = Auth::guard('employer')->user();
+        $allowed = Auth::guard('web')->user()?->can('view', $applicant)
+            || ($employee && app(HiringWorkflowService::class)->canDecide($applicant, $employee));
+
         abort_unless(
-            Auth::guard('web')->user()?->can('view', $applicant) && $applicant->hasDocument($document),
+            $allowed && $applicant->hasDocument($document),
             404,
         );
     }

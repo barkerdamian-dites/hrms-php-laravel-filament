@@ -11,6 +11,7 @@ use App\Filament\Resources\JobPositionResource\Pages\ListJobPositions;
 use App\Models\Applicant;
 use App\Models\Department;
 use App\Models\Employer;
+use App\Models\HiringWorkflow;
 use App\Models\JobPosition;
 use App\Models\Ministry;
 use App\Models\User;
@@ -43,6 +44,8 @@ it('lists job positions', function () {
 });
 
 it('creates a published job position and stamps the publish date', function () {
+    HiringWorkflow::factory()->create();
+
     Livewire::test(CreateJobPosition::class)
         ->fillForm([
             'title' => 'HR Generalist',
@@ -64,6 +67,7 @@ it('creates a published job position and stamps the publish date', function () {
 });
 
 it('publishes and closes a job position from the table', function () {
+    HiringWorkflow::factory()->create();
     $jobPosition = JobPosition::factory()->create();
 
     Livewire::test(ListJobPositions::class)
@@ -95,7 +99,6 @@ it('saves interview notes and rating', function () {
 
     Livewire::test(EditApplicant::class, ['record' => $applicant->id])
         ->fillForm([
-            'status' => ApplicantStatus::Interview->value,
             'rating' => 4,
             'notes' => 'Strong communicator.',
         ])
@@ -103,7 +106,6 @@ it('saves interview notes and rating', function () {
         ->assertHasNoFormErrors();
 
     expect($applicant->refresh())
-        ->status->toBe(ApplicantStatus::Interview)
         ->rating->toBe(4)
         ->notes->toBe('Strong communicator.');
 });

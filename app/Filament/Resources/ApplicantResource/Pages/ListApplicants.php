@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ApplicantResource\Pages;
 use App\Enums\ApplicantStatus;
 use App\Filament\Resources\ApplicantResource;
 use App\Models\Applicant;
+use App\Services\HiringWorkflowService;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -29,8 +30,14 @@ class ListApplicants extends ListRecords
             ->groupBy('status')
             ->pluck('total', 'status');
 
+        $mine = app(HiringWorkflowService::class)->awaitingIdsFor(auth()->user());
+
         return [
             'all' => Tab::make('All'),
+            'mine' => Tab::make('Needs my decision')
+                ->badge(count($mine) ?: null)
+                ->badgeColor('warning')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereKey($mine)),
             ...collect(ApplicantStatus::cases())->mapWithKeys(fn (ApplicantStatus $status): array => [
                 $status->value => Tab::make($status->label())
                     ->badge($counts[$status->value] ?? null)

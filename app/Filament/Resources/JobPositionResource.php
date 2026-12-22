@@ -7,10 +7,13 @@ use App\Enums\EmploymentType;
 use App\Enums\JobPositionStatus;
 use App\Filament\Resources\JobPositionResource\Pages;
 use App\Models\Department;
+use App\Models\HiringWorkflow;
 use App\Models\JobPosition;
 use App\Models\Ministry;
 use App\Models\Position;
+use App\Services\HiringWorkflowService;
 use BackedEnum;
+use Closure;
 use Filament\Actions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -28,6 +31,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -38,6 +42,8 @@ use UnitEnum;
 class JobPositionResource extends Resource
 {
     protected static ?string $model = JobPosition::class;
+
+    private const NO_WORKFLOW = 'Set up a hiring workflow first, under Recruitment → Hiring Workflows. Applications need one before they can be decided.';
 
     protected static BackedEnum|string|null $navigationIcon = Heroicon::Megaphone;
 
@@ -194,6 +200,21 @@ class JobPositionResource extends Resource
                             ->collapsible()
                             ->cloneable(),
                     ]),
+                Section::make('Approval workflow')
+                    ->description('The stages every application to this opening must pass before the candidate can be accepted.')
+                    ->icon(Heroicon::ArrowsRightLeft)
+                    ->schema([
+                        Select::make('hiring_workflow_id')
+                            ->label('Workflow')
+                            ->placeholder(fn (Get $get): string => ($default = HiringWorkflow::defaultFor(static::id($get('ministry_id')))) ? "Default: {$default->name}" : 'No default is set up')
+                            ->options(fn (): array => HiringWorkflow::where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                            ->helperText('Workflows are set up under Recruitment → Hiring Workflows.')
+                            ->native(false)
+                            ->live(),
+                        View::make('filament.applicants.workflow')
+                            ->visible(fn (Get $get): bool => static::workflowFor($get) !== null)
+                            ->viewData(fn (Get $get): array => ['stages' => app(HiringWorkflowService::class)->diagram(static::workflowFor($get)?->steps ?? [], static::id($get('ministry_id')))]),
+                    ]),
                 Section::make('Publishing')
                     ->icon(Heroicon::GlobeAlt)
                     ->schema([
@@ -202,6 +223,13 @@ class JobPositionResource extends Resource
                             ->options(JobPositionStatus::class)
                             ->default(JobPositionStatus::Draft)
                             ->required()
+                            ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                                $status = $value instanceof JobPositionStatus ? $value : JobPositionStatus::tryFrom((string) $value);
+
+                                if ($status === JobPositionStatus::Published && static::workflowFor($get) === null) {
+                                    $fail(static::NO_WORKFLOW);
+                                }
+                            })
                             ->helperText('Only published openings appear on the public careers page.'),
                     ]),
             ])
@@ -300,6 +328,12 @@ class JobPositionResource extends Resource
             ->visible(fn (JobPosition $record): bool => $record->status !== JobPositionStatus::Published)
             ->authorize(fn (JobPosition $record): bool => auth()->user()?->can('update', $record) ?? false)
             ->action(function (JobPosition $record): void {
+                if (! $record->hiringWorkflow()) {
+                    Notification::make()->title('Not published')->body(static::NO_WORKFLOW)->danger()->send();
+
+                    return;
+                }
+
                 $record->publish();
 
                 Notification::make()->title('Job opening published')->success()->send();
@@ -320,6 +354,16 @@ class JobPositionResource extends Resource
 
                 Notification::make()->title('Job opening closed')->success()->send();
             });
+    }
+
+    private static function id(mixed $value): ?int
+    {
+        return filled($value) ? (int) $value : null;
+    }
+
+    private static function workflowFor(Get $get): ?HiringWorkflow
+    {
+        return HiringWorkflow::resolve(static::id($get('hiring_workflow_id')), static::id($get('ministry_id')));
     }
 
     private static function questionType(ApplicationQuestionType|string|null $type): ?ApplicationQuestionType

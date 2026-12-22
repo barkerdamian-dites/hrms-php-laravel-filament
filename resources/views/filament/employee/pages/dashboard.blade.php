@@ -52,10 +52,11 @@
                     <p class="text-sm text-gray-600 dark:text-gray-300">{{ $manager['team_size'] }} {{ str('person')->plural($manager['team_size']) }} report to you</p>
                 </div>
 
-                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="grid gap-3 sm:grid-cols-2 {{ $manager['hiring_count'] > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4' }}">
                     @foreach ([
                         ['Leave to approve', $manager['leave_count'], 'heroicon-m-calendar-days', $manager['leave_url'], $manager['leave_count'] > 0],
                         ['Employment actions', $manager['action_count'], 'heroicon-m-clipboard-document-check', $manager['actions_url'], $manager['action_count'] > 0],
+                        ...($manager['hiring_count'] > 0 ? [['Job applications', $manager['hiring_count'], 'heroicon-m-user-plus', $manager['hiring_url'], true]] : []),
                         ['Team away today', $manager['away_today']->count(), 'heroicon-m-sun', null, false],
                         ['Dates coming up', $manager['reminders']->count(), 'heroicon-m-bell-alert', null, false],
                     ] as [$label, $count, $icon, $url, $urgent])
@@ -103,7 +104,17 @@
                                     <x-filament::badge color="info" size="sm">Action</x-filament::badge>
                                 </a>
                             @endforeach
-                            @if ($manager['leave_waiting']->isEmpty() && $manager['action_waiting']->isEmpty())
+                            @foreach ($manager['hiring_waiting'] as $applicant)
+                                <a href="{{ $manager['hiring_url'] }}" class="flex items-center gap-3 px-4 py-2.5 transition hover:bg-gray-50 dark:hover:bg-white/5">
+                                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-400"><x-filament::icon icon="heroicon-m-user-plus" class="size-4" /></span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">{{ $applicant->full_name }}</span>
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $applicant->jobPosition?->title }} · {{ $applicant->currentApproval()?->name }}</span>
+                                    </span>
+                                    <x-filament::badge color="success" size="sm">Application</x-filament::badge>
+                                </a>
+                            @endforeach
+                            @if ($manager['leave_waiting']->isEmpty() && $manager['action_waiting']->isEmpty() && $manager['hiring_waiting']->isEmpty())
                                 <p class="flex items-center gap-2 px-4 py-4 text-sm text-success-700 dark:text-success-400">
                                     <x-filament::icon icon="heroicon-m-check-badge" class="size-5" /> You're all caught up.
                                 </p>

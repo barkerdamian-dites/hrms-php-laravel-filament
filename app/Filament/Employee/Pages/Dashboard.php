@@ -113,8 +113,10 @@ class Dashboard extends Page
         $actionApprovals = TeamApprovals::awaitingQuery($employee);
         $leaveCount = $leaveApprovals->count();
         $actionCount = $actionApprovals->count();
+        $hiringApprovals = HiringApprovals::awaitingQuery($employee);
+        $hiringCount = $hiringApprovals->count();
 
-        if ($team->isEmpty() && $leaveCount === 0 && $actionCount === 0) {
+        if ($team->isEmpty() && $leaveCount === 0 && $actionCount === 0 && $hiringCount === 0) {
             return null;
         }
 
@@ -129,6 +131,8 @@ class Dashboard extends Page
             'leave_waiting' => (clone $leaveApprovals)->with(['employer', 'leaveType'])->orderBy('start_at')->limit(5)->get(),
             'action_count' => $actionCount,
             'action_waiting' => (clone $actionApprovals)->with('employer')->oldest()->limit(5)->get(),
+            'hiring_count' => $hiringCount,
+            'hiring_waiting' => (clone $hiringApprovals)->with(['jobPosition', 'approvals'])->oldest()->limit(5)->get(),
             'away_today' => $teamLeave()
                 ->where('status', LeaveRequestStatus::FinalApproved->value)
                 ->where('start_at', '<=', today()->endOfDay())
@@ -143,6 +147,7 @@ class Dashboard extends Page
             'reminders' => $this->reminders($team),
             'leave_url' => TeamLeaveApprovals::getUrl(),
             'actions_url' => TeamApprovals::getUrl(),
+            'hiring_url' => HiringApprovals::getUrl(),
         ];
     }
 
