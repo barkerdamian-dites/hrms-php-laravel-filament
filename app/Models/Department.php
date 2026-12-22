@@ -53,8 +53,13 @@ class Department extends Model
         return $this->hasMany(Employer::class);
     }
 
+    public function jobPositions(): HasMany
+    {
+        return $this->hasMany(JobPosition::class);
+    }
+
     /**
-     * Move the department, and the employees in it, under another ministry.
+     * Move the department, with its employees and job openings, under another ministry.
      *
      * Employees follow their department because leave policies, holidays,
      * shifts and payroll are all scoped to the ministry.
@@ -68,6 +73,7 @@ class Department extends Model
         DB::transaction(function () use ($ministry): void {
             $this->update(['ministry_id' => $ministry->id]);
             $this->employers()->update(['ministry_id' => $ministry->id]);
+            $this->jobPositions()->update(['ministry_id' => $ministry->id]);
         });
     }
 }

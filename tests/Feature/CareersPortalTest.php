@@ -3,6 +3,7 @@
 use App\Enums\ApplicantStatus;
 use App\Models\Applicant;
 use App\Models\JobPosition;
+use App\Models\Ministry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -151,4 +152,12 @@ it('does not accept applications for closed positions', function () {
     ])->assertNotFound();
 
     expect(Applicant::count())->toBe(0);
+});
+
+it('shows the ministry of an opening that has no department', function () {
+    $ministry = Ministry::factory()->create(['name' => ['en' => 'Ministry of Tourism']]);
+    $jobPosition = JobPosition::factory()->published()->create(['ministry_id' => $ministry->id]);
+
+    $this->get(route('careers.index'))->assertOk()->assertSee('Ministry of Tourism');
+    $this->get(route('careers.show', $jobPosition))->assertOk()->assertSee('Ministry of Tourism');
 });

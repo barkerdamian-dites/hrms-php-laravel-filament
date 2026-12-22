@@ -7,6 +7,7 @@ use App\Enums\JobPositionStatus;
 use App\Filament\Resources\JobPositionResource\Pages;
 use App\Models\Department;
 use App\Models\JobPosition;
+use App\Models\Ministry;
 use App\Models\Position;
 use BackedEnum;
 use Filament\Actions;
@@ -19,6 +20,8 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -55,13 +58,27 @@ class JobPositionResource extends Resource
                             ->columnSpanFull(),
                         Grid::make(3)
                             ->schema([
+                                Select::make('ministry_id')
+                                    ->native(false)
+                                    ->label('Ministry / Office')
+                                    ->relationship('ministry', 'name', fn ($query) => $query->hierarchyOrder())
+                                    ->getOptionLabelFromRecordUsing(fn (Ministry $record): string => $record->getTranslation('name', 'en'))
+                                    ->searchable()
+                                    ->preload()
+                                    ->required()
+                                    ->live()
+                                    ->afterStateUpdated(fn (Set $set) => $set('department_id', null))
+                                    ->helperText('The Governor\'s Office or the ministry the job is in.'),
                                 Select::make('department_id')
                                     ->native(false)
                                     ->label('Department')
-                                    ->relationship('department', 'name', fn ($query) => $query->with('ministry'))
-                                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->getTranslation('name', 'en').' — '.$record->ministry?->getTranslation('name', 'en'))
+                                    ->relationship('department', 'name', fn ($query, Get $get) => $query->where('ministry_id', $get('ministry_id')))
+                                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->getTranslation('name', 'en'))
                                     ->searchable()
-                                    ->preload(),
+                                    ->preload()
+                                    ->disabled(fn (Get $get): bool => blank($get('ministry_id')))
+                                    ->placeholder('None: directly under the ministry')
+                                    ->helperText(fn (Get $get): string => blank($get('ministry_id')) ? 'Choose the ministry first.' : 'Leave empty for posts directly under the ministry or the Governor\'s Office.'),
                                 Select::make('position_id')
                                     ->native(false)
                                     ->label('Internal Position')
@@ -117,9 +134,14 @@ class JobPositionResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->description(fn (JobPosition $record): ?string => $record->location),
+                TextColumn::make('ministry.name')
+                    ->label('Ministry / Office')
+                    ->formatStateUsing(fn (JobPosition $record): ?string => $record->ministry?->getTranslation('name', 'en'))
+                    ->toggleable(),
                 TextColumn::make('department.name')
                     ->label('Department')
                     ->formatStateUsing(fn (JobPosition $record): ?string => $record->department?->getTranslation('name', 'en'))
+                    ->placeholder('—')
                     ->toggleable(),
                 TextColumn::make('employment_type')
                     ->badge()
@@ -158,6 +180,12 @@ class JobPositionResource extends Resource
                 SelectFilter::make('employment_type')
                     ->options(EmploymentType::labels())
                     ->native(false),
+                SelectFilter::make('ministry_id')
+                    ->label('Ministry / Office')
+                    ->relationship('ministry', 'name', fn ($query) => $query->hierarchyOrder())
+                    ->getOptionLabelFromRecordUsing(fn (Ministry $record): string => $record->getTranslation('name', 'en'))
+                    ->native(false)
+                    ->preload(),
                 SelectFilter::make('department_id')
                     ->label('Department')
                     ->relationship('department', 'name')

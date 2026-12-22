@@ -6,8 +6,8 @@
             <h1 class="text-3xl font-semibold tracking-tight text-stone-900">{{ $jobPosition->title }}</h1>
 
             <dl class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-stone-600">
-                @if ($jobPosition->department?->ministry)
-                    <div><dt class="sr-only">Ministry</dt><dd class="font-medium text-stone-800">{{ $jobPosition->department->ministry->getTranslation('name', 'en') }}</dd></div>
+                @if ($jobPosition->ministry)
+                    <div><dt class="sr-only">Ministry</dt><dd class="font-medium text-stone-800">{{ $jobPosition->ministry->getTranslation('name', 'en') }}</dd></div>
                 @endif
                 @if ($jobPosition->department)
                     <div><dt class="sr-only">Department</dt><dd>{{ $jobPosition->department->getTranslation('name', 'en') }}</dd></div>

@@ -27,6 +27,7 @@ class JobPosition extends Model
     protected $fillable = [
         'title',
         'slug',
+        'ministry_id',
         'department_id',
         'position_id',
         'location',
@@ -58,6 +59,13 @@ class JobPosition extends Model
                 $jobPosition->slug = static::uniqueSlug($jobPosition->title);
             }
         });
+
+        // A department always belongs to one ministry, so the opening follows it.
+        static::saving(function (JobPosition $jobPosition): void {
+            if ($jobPosition->department_id && $jobPosition->isDirty(['department_id', 'ministry_id'])) {
+                $jobPosition->ministry_id = Department::whereKey($jobPosition->department_id)->value('ministry_id');
+            }
+        });
     }
 
     public static function uniqueSlug(string $title): string
@@ -84,6 +92,13 @@ class JobPosition extends Model
         return $this->defaultLogOptions()->useLogName('recruitment');
     }
 
+    /** The ministry, or the Governor's Office, the opening is in. */
+    public function ministry(): BelongsTo
+    {
+        return $this->belongsTo(Ministry::class);
+    }
+
+    /** Empty for posts directly under the ministry. */
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
