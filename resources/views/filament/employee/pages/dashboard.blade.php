@@ -232,9 +232,14 @@
 
             {{-- Recent and open requests --}}
             <section class="{{ $card }} lg:col-span-3 !p-0">
-                <div class="flex items-center justify-between border-b border-gray-950/5 px-5 py-4 dark:border-white/10">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-950/5 px-5 py-4 dark:border-white/10">
                     <h2 class="text-base font-semibold text-gray-950 dark:text-white">My leave requests</h2>
-                    <a href="{{ \App\Filament\Employee\Pages\SubmitLeaveRequest::getUrl() }}" class="text-sm font-medium text-primary-600 hover:underline dark:text-primary-400">New request</a>
+                    <div class="flex items-center gap-4 whitespace-nowrap">
+                        <a href="{{ \App\Filament\Employee\Pages\SubmitLeaveRequest::getUrl() }}" class="text-sm font-medium text-primary-600 hover:underline dark:text-primary-400">New request</a>
+                        <a href="{{ \App\Filament\Employee\Pages\LeaveHistory::getUrl() }}" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 ring-1 ring-gray-950/10 transition hover:bg-gray-50 dark:text-gray-200 dark:ring-white/20 dark:hover:bg-white/5">
+                            <x-filament::icon icon="heroicon-m-list-bullet" class="size-4" /> Full history
+                        </a>
+                    </div>
                 </div>
                 <div class="divide-y divide-gray-950/5 dark:divide-white/5">
                     @forelse ($requests as $leave)
@@ -258,7 +263,7 @@
                     @endforelse
                 </div>
                 @if ($requests->isNotEmpty())
-                    <p class="border-t border-gray-950/5 px-5 py-2 text-xs text-gray-500 dark:border-white/10 dark:text-gray-400">Open requests first, then your most recent. Full history is below.</p>
+                    <p class="border-t border-gray-950/5 px-5 py-2 text-xs text-gray-500 dark:border-white/10 dark:text-gray-400">Open requests first, then your most recent.</p>
                 @endif
             </section>
         </div>
@@ -307,6 +312,38 @@
             @endif
         </section>
 
-        @livewire(\App\Filament\Employee\Widgets\LeaveRequestHistoryWidget::class)
+        {{-- Upcoming public holidays --}}
+        <section class="{{ $card }}">
+            <h2 class="mb-4 text-base font-semibold text-gray-950 dark:text-white">Upcoming holidays</h2>
+            @if ($holidays->isNotEmpty())
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach ($holidays as $holiday)
+                        <div @class([
+                            'flex items-center gap-3 rounded-xl p-3 ring-1',
+                            'bg-primary-50 ring-primary-200 dark:bg-primary-500/10 dark:ring-primary-500/30' => $loop->first,
+                            'ring-gray-950/5 dark:ring-white/10' => ! $loop->first,
+                        ])>
+                            <div class="flex w-12 shrink-0 flex-col items-center rounded-lg bg-white py-1 ring-1 ring-gray-950/5 dark:bg-white/5 dark:ring-white/10">
+                                <span class="text-[10px] font-semibold uppercase text-primary-600 dark:text-primary-400">{{ $holiday->date->format('M') }}</span>
+                                <span class="text-lg font-bold leading-none text-gray-950 dark:text-white">{{ $holiday->date->format('j') }}</span>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="font-medium text-gray-900 dark:text-gray-100">{{ $holiday->getTranslation('name', 'en') }}</p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">
+                                    {{ $holiday->date->format($holiday->date->isCurrentYear() ? 'l' : 'l, j M Y') }} ·
+                                    {{ match (true) {
+                                        $holiday->date->isToday() => 'today',
+                                        $holiday->date->isTomorrow() => 'tomorrow',
+                                        default => 'in '.(int) today()->diffInDays($holiday->date).' days',
+                                    } }}
+                                </p>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="text-sm text-gray-500 dark:text-gray-400">No upcoming holidays have been added yet.</p>
+            @endif
+        </section>
     </div>
 </x-filament-panels::page>

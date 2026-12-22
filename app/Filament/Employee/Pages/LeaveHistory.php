@@ -1,36 +1,51 @@
 <?php
 
-namespace App\Filament\Employee\Widgets;
+namespace App\Filament\Employee\Pages;
 
 use App\Enums\LeaveRequestStatus;
 use App\Models\LeaveRequest;
+use Filament\Actions\Action;
+use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Filament\Widgets\TableWidget;
 use Illuminate\Support\Facades\Auth;
 
-class LeaveRequestHistoryWidget extends TableWidget
+/** Every leave request the signed-in employee has made. Opened from the dashboard; not listed in the navigation. */
+class LeaveHistory extends Page implements HasTable
 {
-    protected static ?int $sort = 2;
+    use InteractsWithTable;
 
-    protected int|string|array $columnSpan = 'full';
+    protected string $view = 'filament.employee.pages.leave-history';
 
-    protected int $employerId;
+    protected static ?string $title = 'My leave history';
 
-    public function mount(): void
+    protected static bool $shouldRegisterNavigation = false;
+
+    protected function getHeaderActions(): array
     {
-        $this->employerId = Auth::guard('employer')->id();
+        return [
+            Action::make('dashboard')
+                ->label('Back to dashboard')
+                ->icon(Heroicon::ArrowLeft)
+                ->color('gray')
+                ->url(Dashboard::getUrl()),
+            Action::make('request')
+                ->label('Request leave')
+                ->icon(Heroicon::CalendarDays)
+                ->url(SubmitLeaveRequest::getUrl()),
+        ];
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Full leave history')
             ->query(
                 LeaveRequest::query()
                     ->with('leaveType')
-                    ->where('employer_id', $this->employerId)
+                    ->where('employer_id', Auth::guard('employer')->id())
                     ->latest('created_at')
             )
             ->columns([

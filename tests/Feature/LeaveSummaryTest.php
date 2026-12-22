@@ -5,12 +5,14 @@ use App\Enums\LeaveAccrualStartRule;
 use App\Enums\LeaveAccrualUnit;
 use App\Enums\LeaveRequestStatus;
 use App\Filament\Employee\Pages\Dashboard;
+use App\Filament\Employee\Pages\LeaveHistory;
 use App\Filament\Employee\Pages\TeamLeaveApprovals;
 use App\Filament\Resources\LeaveRequestResource\Pages\ViewLeaveRequest;
 use App\Models\AttendanceEvent;
 use App\Models\Department;
 use App\Models\Employer;
 use App\Models\EmploymentStatus;
+use App\Models\Holiday;
 use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
@@ -207,4 +209,31 @@ it('shows the employee dashboard, with a management section only for managers', 
         ->assertSee('2 people report to you')
         ->assertSee('Waiting for your decision')
         ->assertSeeInOrder(['Management', 'My leave requests']);
+});
+
+it('lists upcoming holidays on the dashboard and links to the full leave history', function () {
+    Holiday::create(['date' => '2027-02-01', 'name' => ['en' => 'Past Holiday']]);
+    Holiday::create(['date' => '2027-03-02', 'name' => ['en' => 'James Ronald Webster Day']]);
+    Holiday::create(['date' => '2028-12-25', 'name' => ['en' => 'Distant Holiday']]);
+    Filament::setCurrentPanel(Filament::getPanel('employee'));
+    $this->actingAs($this->employee, 'employer');
+
+    Livewire::test(Dashboard::class)
+        ->assertSee('Upcoming holidays')
+        ->assertSee('James Ronald Webster Day')
+        ->assertSee('tomorrow')
+        ->assertDontSee('Past Holiday')
+        ->assertDontSee('Distant Holiday')
+        ->assertSee(LeaveHistory::getUrl());
+});
+
+it('shows an employee only their own full leave history', function () {
+    $own = summaryLeave($this->employee, $this->annual, '2026-02-02', 2, LeaveRequestStatus::FinalApproved);
+    $other = summaryLeave($this->colleague, $this->annual, '2026-02-02', 2, LeaveRequestStatus::FinalApproved);
+    Filament::setCurrentPanel(Filament::getPanel('employee'));
+    $this->actingAs($this->employee, 'employer');
+
+    Livewire::test(LeaveHistory::class)
+        ->assertCanSeeTableRecords([$own])
+        ->assertCanNotSeeTableRecords([$other]);
 });
