@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Applicant;
+use App\Models\ApplicantDocument;
 use App\Services\HiringWorkflowService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -23,6 +24,22 @@ class ApplicantDocumentController extends Controller
             'Content-Type' => match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
                 'pdf' => 'application/pdf',
                 'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                default => 'application/octet-stream',
+            },
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /** What a shortlisted applicant handed in is personal, so only admins who manage applicants see it, not every approver. */
+    public function supporting(Applicant $applicant, ApplicantDocument $document): StreamedResponse
+    {
+        abort_unless(Auth::guard('web')->user()?->can('update', $applicant) && Storage::disk(Applicant::RESUME_DISK)->exists($document->path), 404);
+
+        return Storage::disk(Applicant::RESUME_DISK)->response($document->path, $document->downloadName(), [
+            'Content-Type' => match (strtolower(pathinfo($document->path, PATHINFO_EXTENSION))) {
+                'pdf' => 'application/pdf',
+                'jpg', 'jpeg' => 'image/jpeg',
+                'png' => 'image/png',
                 default => 'application/octet-stream',
             },
             'X-Content-Type-Options' => 'nosniff',

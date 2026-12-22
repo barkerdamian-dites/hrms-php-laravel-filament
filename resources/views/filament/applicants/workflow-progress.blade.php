@@ -15,3 +15,12 @@
 @if ($applicant->rejection_reason)
     <p class="mt-3 text-sm text-danger-700 dark:text-danger-400"><strong>Reason for rejection:</strong> {{ $applicant->rejection_reason }}</p>
 @endif
+@if ($applicant->canSupplyDetails())
+    <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">
+        @if ($outstanding = $applicant->outstandingDetails())
+            <strong>Shortlisted.</strong> Still needed before acceptance: {{ implode(', ', $outstanding) }}.
+        @else
+            <strong>Shortlisted.</strong> Personal details and all required documents are in.
+        @endif
+    </p>
+@endif

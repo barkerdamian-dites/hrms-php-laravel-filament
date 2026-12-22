@@ -14,7 +14,8 @@ use Spatie\Activitylog\Support\LogOptions;
 /**
  * The stages a job application must pass, in order, before the candidate can be accepted.
  *
- * Each stage is an array: name, applicant_status (what the applicant sees while it waits) and an approver as used by
+ * Each stage is an array: name, applicant_status (what the applicant sees while it waits), is_shortlisted (reaching it
+ * opens the personal details form and asks for the required documents) and an approver as used by
  * LeaveApprovalChain: type "position" (position_id, ministry_id, department_id), "employee" (employer_id) or "role"
  * (role_id). A position stage without a ministry means that position in the job opening's own ministry.
  */
@@ -31,6 +32,7 @@ class HiringWorkflow extends Model
         'ministry_id',
         'is_active',
         'steps',
+        'required_documents',
         'created_by',
         'updated_by',
     ];
@@ -40,6 +42,7 @@ class HiringWorkflow extends Model
         return [
             'is_active' => 'boolean',
             'steps' => 'array',
+            'required_documents' => 'array',
         ];
     }
 
