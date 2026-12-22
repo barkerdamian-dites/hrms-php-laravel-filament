@@ -18,7 +18,13 @@ class EditApplicant extends EditRecord
 
     protected function getHeaderActions(): array
     {
+        $refresh = fn () => $this->getRecord()->load('approvals');
+
         return [
+            ApplicantResource::approveAction()->after($refresh),
+            ApplicantResource::acceptAction()->after($refresh),
+            ApplicantResource::startWorkflowAction()->after($refresh),
+            ApplicantResource::rejectAction()->after($refresh),
             Actions\ActionGroup::make([
                 ApplicantResource::previewResumeAction(),
                 ApplicantResource::previewCoverLetterAction(),

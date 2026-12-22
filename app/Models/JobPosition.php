@@ -33,6 +33,7 @@ class JobPosition extends Model
         'title',
         'slug',
         'ministry_id',
+        'hiring_workflow_id',
         'department_id',
         'position_id',
         'location',
@@ -198,6 +199,12 @@ class JobPosition extends Model
             ])
             ->values()
             ->all();
+    }
+
+    /** The stages applications to this opening go through. Null when none is set up, and then it cannot be published. */
+    public function hiringWorkflow(): ?HiringWorkflow
+    {
+        return HiringWorkflow::resolve($this->hiring_workflow_id, $this->ministry_id);
     }
 
     /** Published and not past its closing date. */

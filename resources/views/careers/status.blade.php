@@ -12,7 +12,7 @@
         @if ($applicant)
             @php
                 $status = $applicant->status;
-                $current = array_search($status, $steps, true);
+                $current = $status === ApplicantStatus::Approved ? count($steps) : array_search($status, $steps, true);
             @endphp
             <section class="mt-6 rounded-xl border border-stone-200 bg-white p-6" role="status">
                 <p class="text-sm text-stone-500">{{ $applicant->full_name }} · {{ $applicant->reference }}</p>

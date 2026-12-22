@@ -3,16 +3,20 @@
 namespace App\Models;
 
 use App\Enums\ApplicantStatus;
+use App\Enums\ApprovalStatus;
 use App\Enums\DocumentType;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\HiringWorkflowService;
 use Database\Factories\ApplicantFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use LogicException;
 use Spatie\Activitylog\Support\LogOptions;
 
 class Applicant extends Model
@@ -36,12 +40,17 @@ class Applicant extends Model
         'cover_letter',
         'cover_letter_path',
         'form_answers',
+        'rejection_reason',
         'status',
         'notes',
         'rating',
         'employer_id',
         'created_by',
         'updated_by',
+    ];
+
+    protected $attributes = [
+        'status' => ApplicantStatus::New->value,
     ];
 
     protected function casts(): array
@@ -57,6 +66,27 @@ class Applicant extends Model
     {
         static::creating(function (Applicant $applicant): void {
             $applicant->reference ??= static::newReference();
+        });
+
+        static::created(function (Applicant $applicant): void {
+            if ($applicant->status === ApplicantStatus::New) {
+                app(HiringWorkflowService::class)->start($applicant);
+            }
+        });
+
+        // Whatever changes the status, it cannot get around the workflow.
+        static::updating(function (Applicant $applicant): void {
+            if (! $applicant->isDirty('status')) {
+                return;
+            }
+
+            if ($applicant->getOriginal('status') === ApplicantStatus::Rejected) {
+                throw new LogicException('A rejected application cannot go any further.');
+            }
+
+            if (in_array($applicant->status, [ApplicantStatus::Approved, ApplicantStatus::Hired], true) && ! $applicant->hasCompletedWorkflow()) {
+                throw new LogicException('A candidate can only be accepted once every stage of the workflow has approved.');
+            }
         });
     }
 
@@ -100,6 +130,22 @@ class Applicant extends Model
     public function jobPosition(): BelongsTo
     {
         return $this->belongsTo(JobPosition::class);
+    }
+
+    public function approvals(): HasMany
+    {
+        return $this->hasMany(ApplicantApproval::class)->orderBy('step');
+    }
+
+    /** The stage the application is waiting at, if any. */
+    public function currentApproval(): ?ApplicantApproval
+    {
+        return $this->approvals->firstWhere('status', ApprovalStatus::Pending);
+    }
+
+    public function hasCompletedWorkflow(): bool
+    {
+        return $this->approvals()->exists() && $this->approvals()->where('status', '!=', ApprovalStatus::Approved)->doesntExist();
     }
 
     public function employer(): BelongsTo
@@ -154,7 +200,7 @@ class Applicant extends Model
     public function convertToEmployee(array $attributes): Employer
     {
         if (! $this->canBeConvertedToEmployee()) {
-            throw new \LogicException('Only hired applicants that are not yet employees can be converted.');
+            throw new LogicException('Only hired applicants that are not yet employees can be converted.');
         }
 
         return DB::transaction(function () use ($attributes): Employer {

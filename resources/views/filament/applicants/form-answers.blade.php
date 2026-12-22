@@ -1,6 +1,6 @@
 {{-- What the applicant answered on the opening's application form. --}}
 <dl class="divide-y divide-gray-950/5 dark:divide-white/10">
-    @foreach ($getRecord()->form_answers as $entry)
+    @foreach ($answers ?? $getRecord()->form_answers as $entry)
         @php
             $type = \App\Enums\ApplicationQuestionType::tryFrom($entry['type']);
             $answer = $entry['answer'];
