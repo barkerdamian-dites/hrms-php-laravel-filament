@@ -67,6 +67,15 @@ function hiringStaff(string $email, Ministry $ministry, ?Position $position = nu
     ]);
 }
 
+/** @return array<string, mixed> */
+function applicantDetails(): array
+{
+    return [
+        'date_of_birth' => '1995-04-12', 'genre' => 'female', 'marital_status' => 'married', 'phone_number_2' => null,
+        'emergency_contact' => [['name' => 'Rose Webster', 'phone' => '+1 264 497 0000', 'relation' => 'parent']],
+    ];
+}
+
 function applicantFor(JobPosition $opening): Applicant
 {
     return Applicant::factory()->create(['job_position_id' => $opening->id]);
@@ -90,6 +99,7 @@ it('takes an application through every stage in order before it can be accepted'
     expect($applicant->refresh()->status)->toBe(ApplicantStatus::Approved)
         ->and($applicant->canBeConvertedToEmployee())->toBeFalse();
 
+    $applicant->saveDetails(applicantDetails());
     $this->service->accept($applicant);
     expect($applicant->status)->toBe(ApplicantStatus::Hired)
         ->and($applicant->canBeConvertedToEmployee())->toBeTrue();
@@ -210,7 +220,9 @@ it('approves, accepts and rejects from the admin panel', function () {
     foreach (range(1, 3) as $stage) {
         $page->callAction('approve', ['comment' => "Stage {$stage} fine"])->assertHasNoActionErrors();
     }
-    $page->assertActionHidden('approve')->callAction('accept')->assertActionVisible('convertToEmployee');
+    $page->assertActionHidden('approve')->assertActionDisabled('accept')
+        ->callAction('enterDetails', applicantDetails())->assertHasNoActionErrors()
+        ->callAction('accept')->assertActionVisible('convertToEmployee');
     expect($applicant->fresh()->status)->toBe(ApplicantStatus::Hired);
 
     $second = applicantFor($this->opening);

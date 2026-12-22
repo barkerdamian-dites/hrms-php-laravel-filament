@@ -41,6 +41,22 @@
                     </ol>
                 @endif
 
+                @if ($applicant->canSupplyDetails())
+                    <div class="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+                        @if ($outstanding = $applicant->outstandingDetails())
+                            <p class="font-semibold">You have been shortlisted. We need more from you.</p>
+                            <p class="mt-1 text-sm">You cannot be accepted until we have:</p>
+                            <ul class="mt-1 list-disc ps-5 text-sm">
+                                @foreach ($outstanding as $item)<li>{{ $item }}</li>@endforeach
+                            </ul>
+                            <a href="{{ route('careers.details') }}" class="mt-3 inline-block rounded-lg bg-stone-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-700">Complete your details</a>
+                        @else
+                            <p class="font-semibold">You have been shortlisted.</p>
+                            <p class="mt-1 text-sm">We have received your details and documents. There is nothing more to send.</p>
+                        @endif
+                    </div>
+                @endif
+
                 <p class="mt-5 text-sm text-stone-500">Applied on {{ $applicant->created_at->format('j F Y') }}</p>
             </section>
             <a href="{{ route('careers.status') }}" class="mt-5 inline-block text-sm font-medium underline">Check another application</a>

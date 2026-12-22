@@ -19,6 +19,7 @@ class ApplicantApproval extends Model
         'step',
         'name',
         'applicant_status',
+        'is_shortlisted',
         'approver_type',
         'position_id',
         'ministry_id',
@@ -36,6 +37,7 @@ class ApplicantApproval extends Model
     {
         return [
             'step' => 'integer',
+            'is_shortlisted' => 'boolean',
             'applicant_status' => ApplicantStatus::class,
             'status' => ApprovalStatus::class,
             'action_at' => 'datetime',

@@ -8,6 +8,7 @@
     $typeColors = ['position' => 'info', 'employee' => 'primary', 'role' => 'warning'];
     $stateLabels = ['current' => 'Waiting', 'approved' => 'Approved', 'rejected' => 'Rejected', 'skipped' => 'Not reached', 'pending' => 'To come'];
     $stateColors = ['current' => 'warning', 'approved' => 'success', 'rejected' => 'danger', 'skipped' => 'gray', 'pending' => 'gray'];
+    $shortlistedAt = collect($stages)->search(fn (array $stage): bool => $stage['is_shortlisted']);
     $end = match ($outcome) {
         \App\Enums\ApplicantStatus::Rejected => ['Rejected', 'border-danger-300 bg-danger-50 text-danger-700 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-300'],
         \App\Enums\ApplicantStatus::Hired => ['Accepted', 'border-success-600 bg-success-600 text-white'],
@@ -41,6 +42,9 @@
                         @endif
                     </div>
                     <span class="text-sm font-semibold text-gray-950 dark:text-white">{{ $stage['name'] }}</span>
+                    @if ($index === $shortlistedAt)
+                        <span class="flex items-center gap-1 text-xs font-medium text-primary-700 dark:text-primary-400"><x-filament::icon icon="heroicon-m-star" class="size-3.5" /> Shortlisted: details requested</span>
+                    @endif
                     <span class="text-xs text-gray-700 dark:text-gray-300">{{ $stage['title'] }}@if ($stage['unit'] && $stage['type'] !== 'role')<span class="text-gray-500 dark:text-gray-400"> · {{ $stage['unit'] }}</span>@endif</span>
                     @if (! empty($stage['decided_by']))
                         <span class="text-xs text-gray-500 dark:text-gray-400">By {{ $stage['decided_by'] }}, {{ $stage['decided_at']?->format('j M Y, g:i A') }}</span>
@@ -65,6 +69,6 @@
         </li>
     </ol>
     @if ($outcome === null)
-        <p class="text-xs text-gray-500 dark:text-gray-400">Every stage must approve, in this order. A rejection at any stage ends the application.</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400">Every stage must approve, in this order. A rejection at any stage ends the application.@if ($shortlistedAt === false) No stage is marked as shortlisted, so personal details are only asked for after the last stage.@endif</p>
     @endif
 </div>

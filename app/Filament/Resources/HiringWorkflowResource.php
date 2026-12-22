@@ -15,6 +15,7 @@ use BackedEnum;
 use Filament\Actions;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
@@ -67,6 +68,15 @@ class HiringWorkflowResource extends Resource
                             ->label('Active')
                             ->default(true)
                             ->inline(false),
+                    ]),
+                Section::make('Shortlisting')
+                    ->description('A shortlisted applicant fills in their personal details on the application status page and hands in these documents. They cannot be accepted until everything is in.')
+                    ->schema([
+                        TagsInput::make('required_documents')
+                            ->placeholder('Type a document and press Enter')
+                            ->helperText('For example: Police certificate of character. Below, switch on "Shortlisted" for the stage where the applicant is asked for them.')
+                            ->default(['Police certificate of character'])
+                            ->nestedRecursiveRules(['string', 'max:100']),
                     ]),
                 Section::make('Stages')
                     ->description('Changes apply to new applications. Applications already in progress keep the stages they started with.')
@@ -128,6 +138,9 @@ class HiringWorkflowResource extends Resource
                     ->required()
                     ->live(),
             ]),
+            Toggle::make('is_shortlisted')
+                ->label('Shortlisted: ask for personal details and documents when the applicant reaches this stage')
+                ->live(),
             Grid::make(['default' => 1, 'md' => 3])
                 ->visible(fn (Get $get): bool => $get('type') === LeaveApprovalChain::TYPE_POSITION)
                 ->schema([

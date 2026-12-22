@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\ApplicantStatus;
+use App\Enums\EmergencyContactRelation;
 use App\Enums\Gender;
 use App\Enums\MaritalStatus;
 use App\Filament\Resources\ApplicantResource\Pages;
@@ -18,6 +19,7 @@ use Filament\Actions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -70,6 +72,14 @@ class ApplicantResource extends Resource
                     ->visibleOn('edit')
                     ->schema([
                         View::make('filament.applicants.workflow-progress')
+                            ->viewData(fn (Applicant $record): array => ['applicant' => $record]),
+                    ]),
+                Section::make('Shortlisting details')
+                    ->description('Personal details and documents for the employee record. Only people who manage applicants see these.')
+                    ->icon(Heroicon::Star)
+                    ->visible(fn (?Applicant $record): bool => $record?->details_requested_at !== null && (auth()->user()?->can('update', $record) ?? false))
+                    ->schema([
+                        View::make('filament.applicants.details')
                             ->viewData(fn (Applicant $record): array => ['applicant' => $record]),
                     ]),
                 Section::make('Application')
@@ -189,6 +199,18 @@ class ApplicantResource extends Resource
                     ->label('Waiting at')
                     ->state(fn (Applicant $record): ?string => $record->currentApproval()?->name)
                     ->placeholder('—'),
+                TextColumn::make('details')
+                    ->label('Details and documents')
+                    ->badge()
+                    ->state(fn (Applicant $record): ?string => match (true) {
+                        $record->details_requested_at === null => null,
+                        $record->outstandingDetails() === [] => 'Complete',
+                        default => 'Waiting',
+                    })
+                    ->color(fn (?string $state): string => $state === 'Complete' ? 'success' : 'warning')
+                    ->tooltip(fn (Applicant $record): ?string => $record->details_requested_at ? implode(', ', $record->outstandingDetails()) : null)
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('rating')
                     ->formatStateUsing(fn (?int $state): string => $state ? str_repeat('★', $state).str_repeat('☆', 5 - $state) : '—')
                     ->color('warning')
@@ -283,7 +305,7 @@ class ApplicantResource extends Resource
                 app(HiringWorkflowService::class)->approve($record, auth()->user(), $data['comment'] ?? null);
 
                 Notification::make()->title('Approved')
-                    ->body($record->currentApproval() ? 'Next stage: '.$record->currentApproval()->name : 'Every stage has approved. The candidate can now be accepted.')
+                    ->body($record->currentApproval() ? 'Next stage: '.$record->currentApproval()->name : 'Every stage has approved.'.($record->outstandingDetails() ? ' Still needed before the candidate can be accepted: '.implode(', ', $record->outstandingDetails()).'.' : ' The candidate can now be accepted.'))
                     ->success()->send();
             });
     }
@@ -314,6 +336,8 @@ class ApplicantResource extends Resource
             ->icon(Heroicon::HandThumbUp)
             ->color('success')
             ->visible(fn (Applicant $record): bool => $record->status === ApplicantStatus::Approved)
+            ->disabled(fn (Applicant $record): bool => $record->outstandingDetails() !== [])
+            ->tooltip(fn (Applicant $record): ?string => ($outstanding = $record->outstandingDetails()) ? 'Still needed: '.implode(', ', $outstanding) : null)
             ->authorize(fn (Applicant $record): bool => auth()->user()?->can('update', $record) ?? false)
             ->requiresConfirmation()
             ->modalHeading(fn (Applicant $record): string => "Accept {$record->full_name}?")
@@ -338,6 +362,112 @@ class ApplicantResource extends Resource
                 app(HiringWorkflowService::class)->start($record);
 
                 Notification::make()->title('Workflow started')->success()->send();
+            });
+    }
+
+    /** For applications already past, or without, a shortlisting stage. */
+    public static function requestDetailsAction(): Action
+    {
+        return Action::make('requestDetails')
+            ->label('Shortlist now')
+            ->icon(Heroicon::Star)
+            ->visible(fn (Applicant $record): bool => ! $record->details_requested_at && ! $record->status->isFinal())
+            ->authorize(fn (Applicant $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->requiresConfirmation()
+            ->modalDescription('The applicant can then fill in their personal details and hand in the required documents on the application status page. Let them know, because no email is sent.')
+            ->action(function (Applicant $record): void {
+                app(HiringWorkflowService::class)->requestDetails($record);
+
+                Notification::make()->title('Applicant shortlisted')->success()->send();
+            });
+    }
+
+    /** For an applicant who can't do it online, or to correct what they sent. */
+    public static function enterDetailsAction(): Action
+    {
+        return Action::make('enterDetails')
+            ->label(fn (Applicant $record): string => $record->details_submitted_at ? 'Edit personal details' : 'Enter personal details')
+            ->icon(Heroicon::Identification)
+            ->visible(fn (Applicant $record): bool => $record->canSupplyDetails())
+            ->authorize(fn (Applicant $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->fillForm(fn (Applicant $record): array => $record->personal_details ?? [])
+            ->schema([
+                Grid::make(2)->schema([
+                    DatePicker::make('date_of_birth')->native(false)->required()->maxDate(now()->subYears(16)),
+                    Select::make('genre')->label('Sex')->native(false)->options(Gender::labels())->required(),
+                    Select::make('marital_status')->native(false)->options(MaritalStatus::labels())->required(),
+                    TextInput::make('phone_number_2')->label('Second phone')->tel()->maxLength(20),
+                ]),
+                Repeater::make('emergency_contact')
+                    ->label('Emergency contacts')
+                    ->schema([
+                        TextInput::make('name')->required()->maxLength(255),
+                        Select::make('relation')->label('Relationship')->native(false)->options(EmergencyContactRelation::labels())->required(),
+                        TextInput::make('phone')->tel()->required()->maxLength(20),
+                    ])
+                    ->columns(3)
+                    ->minItems(1)
+                    ->maxItems(3)
+                    ->addActionLabel('Add contact'),
+            ])
+            ->action(function (Applicant $record, array $data): void {
+                $record->saveDetails([...$data, 'emergency_contact' => array_values($data['emergency_contact'])]);
+
+                Notification::make()->title('Personal details saved')->success()->send();
+            });
+    }
+
+    public static function addDocumentAction(): Action
+    {
+        return Action::make('addDocument')
+            ->label('Add a document')
+            ->icon(Heroicon::DocumentPlus)
+            ->visible(fn (Applicant $record): bool => $record->canSupplyDetails() && $record->outstandingDocuments() !== [])
+            ->authorize(fn (Applicant $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->schema([
+                Select::make('name')
+                    ->label('Document')
+                    ->native(false)
+                    ->options(fn (Applicant $record): array => array_combine($record->outstandingDocuments(), $record->outstandingDocuments()))
+                    ->required(),
+                FileUpload::make('path')
+                    ->label('File')
+                    ->disk(Applicant::RESUME_DISK)
+                    ->directory('applicant-documents')
+                    ->visibility('private')
+                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
+                    ->maxSize(5120)
+                    ->required(),
+            ])
+            ->action(function (Applicant $record, array $data): void {
+                $record->addDocument($data['name'], $data['path']);
+
+                Notification::make()->title('Document added')->success()->send();
+            });
+    }
+
+    public static function askAgainAction(): Action
+    {
+        return Action::make('askAgain')
+            ->label('Ask for a document again')
+            ->icon(Heroicon::ArrowUturnLeft)
+            ->color('danger')
+            ->visible(fn (Applicant $record): bool => $record->canSupplyDetails() && $record->documents->isNotEmpty())
+            ->authorize(fn (Applicant $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->modalDescription('Deletes the file they sent, for example because it is unreadable or out of date. They can then send another on the application status page. Let them know, because no email is sent.')
+            ->schema([
+                Select::make('document_id')
+                    ->label('Document')
+                    ->native(false)
+                    ->options(fn (Applicant $record): array => $record->documents->pluck('name', 'id')->all())
+                    ->required(),
+            ])
+            ->modalSubmitActionLabel('Delete and ask again')
+            ->action(function (Applicant $record, array $data): void {
+                $record->documents()->findOrFail($data['document_id'])->delete();
+                $record->unsetRelation('documents');
+
+                Notification::make()->title('The applicant can send it again')->success()->send();
             });
     }
 
@@ -411,7 +541,7 @@ class ApplicantResource extends Resource
             ->visible(fn (Applicant $record): bool => $record->canBeConvertedToEmployee())
             ->authorize(fn (): bool => auth()->user()?->can('create', Employer::class) ?? false)
             ->modalHeading(fn (Applicant $record): string => "Convert {$record->full_name} to an employee")
-            ->modalDescription('Creates an employee record from this applicant. The resume is copied to the employee\'s documents as a CV.')
+            ->modalDescription('Creates an employee record from this applicant. The resume and the documents they handed in are copied to the employee\'s documents.')
             ->modalSubmitActionLabel('Create Employee')
             ->fillForm(fn (Applicant $record): array => [
                 'email' => $record->email,
@@ -420,7 +550,7 @@ class ApplicantResource extends Resource
                 'department_id' => $record->jobPosition?->department_id,
                 'position_id' => $record->jobPosition?->position_id,
                 'hire_date' => today()->toDateString(),
-                'marital_status' => MaritalStatus::Single->value,
+                ...collect($record->personal_details)->only(['genre', 'date_of_birth', 'marital_status', 'phone_number_2']),
             ])
             ->schema([
                 Grid::make(2)
@@ -437,6 +567,11 @@ class ApplicantResource extends Resource
                             ->rules([Rule::unique('employers', 'phone_number_1')])
                             ->maxLength(20)
                             ->helperText('Include the country code, e.g. +964 7501234567.'),
+                        TextInput::make('phone_number_2')
+                            ->label('Second phone')
+                            ->tel()
+                            ->rules([Rule::unique('employers', 'phone_number_2')])
+                            ->maxLength(20),
                         Select::make('genre')
                             ->label('Gender')
                             ->native(false)
@@ -520,6 +655,6 @@ class ApplicantResource extends Resource
     /** @return Builder<Applicant> */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['jobPosition', 'employer', 'approvals']);
+        return parent::getEloquentQuery()->with(['jobPosition', 'employer', 'approvals', 'documents']);
     }
 }

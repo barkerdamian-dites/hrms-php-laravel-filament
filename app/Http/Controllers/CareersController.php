@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Enums\ApplicantStatus;
 use App\Enums\EmploymentType;
+use App\Http\Requests\StoreApplicantDetailsRequest;
 use App\Http\Requests\StoreJobApplicationRequest;
 use App\Models\Applicant;
 use App\Models\JobPosition;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -99,7 +101,43 @@ class CareersController extends Controller
                 ->withErrors(['lookup' => 'We could not find an application with that last name and code. Please check both and try again.']);
         }
 
+        $request->session()->regenerate();
+        $applicant->rememberInStatusSession();
+
         return view('careers.status', ['applicant' => $applicant]);
+    }
+
+    /** The form a shortlisted applicant fills in, reached from their application status. */
+    public function details(): View|RedirectResponse
+    {
+        $applicant = Applicant::inStatusSession();
+
+        return $applicant?->canSupplyDetails()
+            ? view('careers.details', ['applicant' => $applicant])
+            : redirect()->route('careers.status');
+    }
+
+    public function storeDetails(StoreApplicantDetailsRequest $request): RedirectResponse
+    {
+        $applicant = Applicant::inStatusSession();
+
+        if (! $applicant?->canSupplyDetails()) {
+            return redirect()->route('careers.status')->withErrors(['lookup' => 'Please enter your name and code again, then send your details.']);
+        }
+
+        $names = $applicant->outstandingDocuments();
+
+        DB::transaction(function () use ($request, $applicant, $names): void {
+            if (! $applicant->details_submitted_at) {
+                $applicant->saveDetails($request->details());
+            }
+
+            foreach ($request->validated('documents') ?? [] as $index => $file) {
+                $applicant->addDocument($names[$index], $file->store('applicant-documents', Applicant::RESUME_DISK));
+            }
+        });
+
+        return redirect()->route('careers.details')->with('details_saved', true);
     }
 
     /** Unpublished and closed openings are only visible to the admins who can edit them. */

@@ -37,12 +37,14 @@ class HiringWorkflowService
             foreach (array_values($workflow->steps) as $index => $step) {
                 $applicant->approvals()->create([
                     ...collect($this->withMinistry($step, $opening->ministry_id))->only(['name', 'applicant_status', 'position_id', 'ministry_id', 'department_id', 'employer_id', 'role_id'])->all(),
+                    'is_shortlisted' => (bool) ($step['is_shortlisted'] ?? false),
                     'approver_type' => $step['type'],
                     'step' => $index + 1,
                     'status' => ApprovalStatus::Pending,
                 ]);
             }
 
+            $applicant->required_documents = array_values($workflow->required_documents ?? []);
             $applicant->unsetRelation('approvals');
             $this->advance($applicant);
         });
@@ -117,6 +119,18 @@ class HiringWorkflowService
         });
     }
 
+    /** Ask an applicant for their details now, without waiting for the shortlisting stage. */
+    public function requestDetails(Applicant $applicant): void
+    {
+        if ($applicant->status->isFinal() || $applicant->details_requested_at) {
+            return;
+        }
+
+        $applicant->required_documents ??= array_values($applicant->jobPosition?->hiringWorkflow()?->required_documents ?? []);
+        $applicant->details_requested_at = now();
+        $applicant->save();
+    }
+
     public function canReject(Applicant $applicant, User|Employer $actor): bool
     {
         if ($applicant->status->isFinal()) {
@@ -149,7 +163,7 @@ class HiringWorkflowService
         $currentId = $applicant->currentApproval()?->id;
 
         return $applicant->approvals->map(fn (ApplicantApproval $approval): array => [
-            ...$this->describe([...$approval->approverStep(), 'name' => $approval->name, 'applicant_status' => $approval->applicant_status->value]),
+            ...$this->describe([...$approval->approverStep(), 'name' => $approval->name, 'applicant_status' => $approval->applicant_status->value, 'is_shortlisted' => $approval->is_shortlisted]),
             'state' => $approval->id === $currentId ? 'current' : strtolower($approval->status->value),
             'decided_by' => $approval->decidedByLabel(),
             'decided_at' => $approval->action_at,
@@ -186,6 +200,7 @@ class HiringWorkflowService
             'name' => ($step['name'] ?? null) ?: 'New stage',
             'type' => $type,
             'applicant_sees' => ApplicantStatus::tryFrom((string) ($step['applicant_status'] ?? ''))?->publicLabel(),
+            'is_shortlisted' => (bool) ($step['is_shortlisted'] ?? false),
             'title' => 'Choose who approves',
             'unit' => null,
             'people' => [],
@@ -256,7 +271,13 @@ class HiringWorkflowService
     private function advance(Applicant $applicant): void
     {
         $applicant->load('approvals');
+        $current = $applicant->currentApproval();
 
-        $applicant->update(['status' => $applicant->currentApproval()?->applicant_status ?? ApplicantStatus::Approved]);
+        // Without a shortlisting stage the details are asked for at the end, since nobody can be accepted without them.
+        if (! $current || $current->is_shortlisted) {
+            $applicant->details_requested_at ??= now();
+        }
+
+        $applicant->update(['status' => $current?->applicant_status ?? ApplicantStatus::Approved]);
     }
 }
