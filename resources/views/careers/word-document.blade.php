@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ $document['name'] }}</title>
+    <title>{{ $name }}</title>
     @vite(['resources/js/docx-viewer.js'])
     <style>
         body { margin: 0; background: #e7e5e4; font-family: ui-sans-serif, system-ui, sans-serif; }
@@ -16,6 +16,6 @@
 </head>
 <body>
     <p id="docx-status" role="status">Loading document…</p>
-    <div id="docx-viewer" data-url="{{ route('careers.document', [$jobPosition, $document['file']]) }}"></div>
+    <div id="docx-viewer" data-url="{{ $url }}"></div>
 </body>
 </html>

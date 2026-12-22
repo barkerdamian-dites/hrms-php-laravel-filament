@@ -4,6 +4,9 @@
         <p class="mt-3 max-w-2xl text-stone-600">
             Browse our current openings and apply online. We review every application and will get back to you.
         </p>
+        <p class="mt-3 text-sm text-stone-600">
+            Already applied? <a href="{{ route('careers.status') }}" class="font-medium text-stone-900 underline">Check your application status</a>
+        </p>
     </section>
 
     <form method="GET" action="{{ route('careers.index') }}" class="mb-8 flex flex-col gap-3 sm:flex-row">

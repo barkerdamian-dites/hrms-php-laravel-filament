@@ -66,6 +66,13 @@ class ApplicantResource extends Resource
                 Section::make('Application')
                     ->icon(Heroicon::Identification)
                     ->schema([
+                        TextInput::make('reference')
+                            ->label('Application code')
+                            ->helperText('The applicant uses this code and their last name to check their status on the careers site.')
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->visibleOn('edit')
+                            ->columnSpanFull(),
                         Select::make('job_position_id')
                             ->native(false)
                             ->label('Job Opening')
@@ -94,6 +101,19 @@ class ApplicantResource extends Resource
                             ->label('Resume')
                             ->disk(Applicant::RESUME_DISK)
                             ->directory('resumes')
+                            ->visibility('private')
+                            ->acceptedFileTypes([
+                                'application/pdf',
+                                'application/msword',
+                                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                            ])
+                            ->maxSize(5120)
+                            ->downloadable()
+                            ->columnSpanFull(),
+                        FileUpload::make('cover_letter_path')
+                            ->label('Cover letter file')
+                            ->disk(Applicant::RESUME_DISK)
+                            ->directory('cover-letters')
                             ->visibility('private')
                             ->acceptedFileTypes([
                                 'application/pdf',
@@ -149,6 +169,11 @@ class ApplicantResource extends Resource
                     ->description(fn (Applicant $record): string => $record->email)
                     ->searchable(['first_name', 'last_name', 'email'])
                     ->sortable(),
+                TextColumn::make('reference')
+                    ->label('Code')
+                    ->copyable()
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('jobPosition.title')
                     ->label('Job Opening')
                     ->searchable()
@@ -216,6 +241,8 @@ class ApplicantResource extends Resource
                 Actions\ActionGroup::make([
                     static::previewResumeAction(),
                     static::downloadResumeAction(),
+                    static::previewCoverLetterAction(),
+                    static::downloadCoverLetterAction(),
                     static::convertToEmployeeAction(),
                     Actions\EditAction::make(),
                     Actions\DeleteAction::make(),
@@ -231,39 +258,62 @@ class ApplicantResource extends Resource
 
     public static function previewResumeAction(): Action
     {
-        return Action::make('previewResume')
-            ->label('Preview Resume')
-            ->icon(Heroicon::Eye)
-            ->color('gray')
-            ->visible(fn (Applicant $record): bool => filled($record->resume_path))
-            ->modalHeading(fn (Applicant $record): string => "{$record->full_name} — Resume")
-            ->modalWidth('5xl')
-            ->modalSubmitAction(false)
-            ->modalCancelActionLabel('Close')
-            ->modalContent(fn (Applicant $record) => view('filament.applicants.resume-preview', [
-                'exists' => $record->hasResume(),
-                'isPdf' => str_ends_with(strtolower($record->resume_path), '.pdf'),
-                'url' => $record->hasResume()
-                    ? Storage::disk(Applicant::RESUME_DISK)->temporaryUrl($record->resume_path, now()->addMinutes(15))
-                    : null,
-            ]));
+        return static::previewDocumentAction('previewResume', 'resume', 'Resume');
     }
 
     public static function downloadResumeAction(): Action
     {
-        return Action::make('downloadResume')
-            ->label('Download Resume')
+        return static::downloadDocumentAction('downloadResume', 'resume', 'Resume');
+    }
+
+    public static function previewCoverLetterAction(): Action
+    {
+        return static::previewDocumentAction('previewCoverLetter', 'cover-letter', 'Cover Letter');
+    }
+
+    public static function downloadCoverLetterAction(): Action
+    {
+        return static::downloadDocumentAction('downloadCoverLetter', 'cover-letter', 'Cover Letter');
+    }
+
+    private static function previewDocumentAction(string $name, string $document, string $label): Action
+    {
+        return Action::make($name)
+            ->label("Preview {$label}")
+            ->icon(Heroicon::Eye)
+            ->color('gray')
+            ->visible(fn (Applicant $record): bool => filled($record->documentPath($document)))
+            ->modalHeading(fn (Applicant $record): string => "{$record->full_name} — {$label}")
+            ->modalWidth('5xl')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close')
+            ->modalContent(fn (Applicant $record) => view('filament.applicants.document-preview', [
+                'title' => $label,
+                'exists' => $record->hasDocument($document),
+                'fileUrl' => route('applicants.document', [$record, $document]),
+                'viewUrl' => match (strtolower(pathinfo((string) $record->documentPath($document), PATHINFO_EXTENSION))) {
+                    'pdf' => route('applicants.document', [$record, $document]),
+                    'docx' => route('applicants.word-document', [$record, $document]),
+                    default => null,
+                },
+            ]));
+    }
+
+    private static function downloadDocumentAction(string $name, string $document, string $label): Action
+    {
+        return Action::make($name)
+            ->label("Download {$label}")
             ->icon(Heroicon::ArrowDownTray)
             ->color('gray')
-            ->visible(fn (Applicant $record): bool => filled($record->resume_path))
-            ->action(function (Applicant $record): ?StreamedResponse {
-                if (! $record->hasResume()) {
-                    Notification::make()->title('Resume file not found')->danger()->send();
+            ->visible(fn (Applicant $record): bool => filled($record->documentPath($document)))
+            ->action(function (Applicant $record) use ($document, $label): ?StreamedResponse {
+                if (! $record->hasDocument($document)) {
+                    Notification::make()->title("{$label} file not found")->danger()->send();
 
                     return null;
                 }
 
-                return Storage::disk(Applicant::RESUME_DISK)->download($record->resume_path, $record->resumeDownloadName());
+                return Storage::disk(Applicant::RESUME_DISK)->download($record->documentPath($document), $record->documentDownloadName($document));
             });
     }
 
@@ -374,7 +424,7 @@ class ApplicantResource extends Resource
 
     public static function getGloballySearchableAttributes(): array
     {
-        return ['first_name', 'last_name', 'email'];
+        return ['first_name', 'last_name', 'email', 'reference'];
     }
 
     public static function getGlobalSearchResultTitle(Model $record): string

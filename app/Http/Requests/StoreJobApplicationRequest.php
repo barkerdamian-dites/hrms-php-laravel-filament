@@ -45,6 +45,7 @@ class StoreJobApplicationRequest extends FormRequest
             'phone' => ['required', 'string', 'max:30'],
             'resume' => ['required', 'file', 'mimes:pdf,doc,docx', 'max:5120'],
             'cover_letter' => ['nullable', 'string', 'max:5000'],
+            'cover_letter_file' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:5120'],
             'website' => ['prohibited'],
             ...$this->answerRules($jobPosition),
         ];
@@ -115,6 +116,8 @@ class StoreJobApplicationRequest extends FormRequest
             'email.unique' => 'You have already applied for this position with this email address.',
             'resume.mimes' => 'Please upload your resume as a PDF or Word document.',
             'resume.max' => 'Your resume must be smaller than 5 MB.',
+            'cover_letter_file.mimes' => 'Please upload your cover letter as a PDF or Word document.',
+            'cover_letter_file.max' => 'Your cover letter must be smaller than 5 MB.',
             'answers.*.required' => 'Please answer this question.',
             'answers.*.in' => 'Please choose one of the listed answers.',
             'answers.*.*.in' => 'Please choose from the listed answers.',

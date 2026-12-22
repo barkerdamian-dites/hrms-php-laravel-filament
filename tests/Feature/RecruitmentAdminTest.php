@@ -114,7 +114,7 @@ it('downloads an applicant resume', function () {
 
     Livewire::test(ListApplicants::class)
         ->callAction(TestAction::make('downloadResume')->table($applicant))
-        ->assertFileDownloaded($applicant->resumeDownloadName());
+        ->assertFileDownloaded($applicant->documentDownloadName('resume'));
 });
 
 it('only offers conversion for hired applicants', function () {
@@ -327,4 +327,29 @@ it('lets an admin preview a draft and read an applicant\'s answers', function ()
 
     Livewire::test(EditApplicant::class, ['record' => $applicant->getRouteKey()])
         ->assertSee(['Own transport?', '1 February 2027']);
+});
+
+it('previews Word resumes and cover letters', function () {
+    $disk = Storage::disk(Applicant::RESUME_DISK);
+    $disk->put('resumes/cv.docx', 'word');
+    $disk->put('cover-letters/letter.pdf', 'pdf');
+    $applicant = Applicant::factory()->create(['resume_path' => 'resumes/cv.docx', 'cover_letter_path' => 'cover-letters/letter.pdf']);
+
+    $this->withoutVite()->get(route('applicants.word-document', [$applicant, 'resume']))
+        ->assertOk()
+        ->assertSee(route('applicants.document', [$applicant, 'resume']));
+    $this->get(route('applicants.document', [$applicant, 'cover-letter']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $this->get(route('applicants.word-document', [$applicant, 'cover-letter']))->assertNotFound();
+
+    Livewire::test(EditApplicant::class, ['record' => $applicant->getRouteKey()])
+        ->assertActionVisible('previewCoverLetter')
+        ->mountAction('previewResume')
+        ->assertActionMounted('previewResume');
+});
+
+it('hides applicant files from admins without permission', function () {
+    Storage::disk(Applicant::RESUME_DISK)->put('resumes/cv.docx', 'word');
+    $applicant = Applicant::factory()->create(['resume_path' => 'resumes/cv.docx']);
+
+    $this->actingAs(User::factory()->create())->get(route('applicants.document', [$applicant, 'resume']))->assertNotFound();
 });

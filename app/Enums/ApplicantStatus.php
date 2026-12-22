@@ -48,6 +48,31 @@ enum ApplicantStatus: string implements HasColor, HasLabel
         };
     }
 
+    /** What the applicant sees when they check on their application. */
+    public function publicLabel(): string
+    {
+        return match ($this) {
+            self::New => 'Received',
+            self::Screening => 'Under review',
+            self::Interview => 'Interview stage',
+            self::Offer => 'Offer stage',
+            self::Hired => 'Successful',
+            self::Rejected => 'Not successful',
+        };
+    }
+
+    public function publicDescription(): string
+    {
+        return match ($this) {
+            self::New => 'We have your application and will review it soon.',
+            self::Screening => 'Your application is being reviewed.',
+            self::Interview => 'You are being considered for an interview. We will contact you with the details.',
+            self::Offer => 'We are preparing an offer and will contact you about it.',
+            self::Hired => 'Congratulations! You have been selected for this position.',
+            self::Rejected => 'Thank you for your interest. You were not selected for this position.',
+        };
+    }
+
     /** @return array<string, string> value => label */
     public static function labels(): array
     {

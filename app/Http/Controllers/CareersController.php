@@ -73,7 +73,33 @@ class CareersController extends Controller
 
         abort_if($document['is_pdf'], 404);
 
-        return view('careers.word-document', ['jobPosition' => $jobPosition, 'document' => $document]);
+        return view('careers.word-document', [
+            'name' => $document['name'],
+            'url' => route('careers.document', [$jobPosition, $document['file']]),
+        ]);
+    }
+
+    public function status(): View
+    {
+        return view('careers.status', ['applicant' => null]);
+    }
+
+    public function checkStatus(Request $request): View|RedirectResponse
+    {
+        $validated = $request->validate([
+            'last_name' => ['required', 'string', 'max:255'],
+            'code' => ['required', 'string', 'max:30'],
+        ], ['code.required' => 'Please enter your application code.']);
+
+        $applicant = Applicant::findForApplicant($validated['last_name'], $validated['code']);
+
+        // One message for both cases, so a guessed code never reveals that it exists.
+        if (! $applicant) {
+            return redirect()->route('careers.status')->withInput()
+                ->withErrors(['lookup' => 'We could not find an application with that last name and code. Please check both and try again.']);
+        }
+
+        return view('careers.status', ['applicant' => $applicant]);
     }
 
     /** Unpublished and closed openings are only visible to the admins who can edit them. */
@@ -99,13 +125,14 @@ class CareersController extends Controller
     {
         $validated = $request->validated();
 
-        Applicant::create([
+        $applicant = Applicant::create([
             'job_position_id' => $jobPosition->id,
             'first_name' => $validated['first_name'],
             'last_name' => $validated['last_name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'],
             'cover_letter' => $validated['cover_letter'] ?? null,
+            'cover_letter_path' => $request->file('cover_letter_file')?->store('cover-letters', Applicant::RESUME_DISK),
             'form_answers' => $request->formAnswers(),
             'resume_path' => $request->file('resume')->store('resumes', Applicant::RESUME_DISK),
             'status' => ApplicantStatus::New,
@@ -113,6 +140,6 @@ class CareersController extends Controller
 
         return redirect()
             ->route('careers.show', $jobPosition)
-            ->with('application_submitted', true);
+            ->with('application_submitted', $applicant->reference);
     }
 }

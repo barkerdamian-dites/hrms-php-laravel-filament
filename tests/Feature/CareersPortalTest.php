@@ -263,3 +263,76 @@ it('does not ask the questions when the form is switched off', function () {
 
     expect(Applicant::sole()->form_answers)->toBeNull();
 });
+
+it('accepts an uploaded cover letter', function () {
+    $opening = JobPosition::factory()->published()->create();
+
+    $this->post(route('careers.apply', $opening), careersApplication([
+        'cover_letter_file' => UploadedFile::fake()->create('letter.exe', 10),
+    ]))->assertSessionHasErrors('cover_letter_file');
+
+    $this->post(route('careers.apply', $opening), careersApplication([
+        'cover_letter_file' => UploadedFile::fake()->create('letter.pdf', 10, 'application/pdf'),
+    ]))->assertSessionHasNoErrors();
+
+    Storage::disk(Applicant::RESUME_DISK)->assertExists(Applicant::sole()->cover_letter_path);
+});
+
+it('gives the applicant a unique code when they apply', function () {
+    $opening = JobPosition::factory()->published()->create();
+
+    $response = $this->followingRedirects()->post(route('careers.apply', $opening), careersApplication());
+
+    $reference = Applicant::sole()->reference;
+
+    expect($reference)->toMatch('/^[A-Z2-9]{5}-[A-Z2-9]{5}$/')
+        ->and(Applicant::factory()->create()->reference)->not->toBe($reference);
+    $response->assertSee($reference);
+});
+
+it('shows the status to an applicant with the right last name and code', function (string $lastName, string $code) {
+    $applicant = Applicant::factory()->create([
+        'last_name' => 'O\'Neal Aziz', 'reference' => 'ABCDE-23456', 'status' => ApplicantStatus::Interview, 'notes' => 'Private note', 'rating' => 2,
+    ]);
+
+    $this->post(route('careers.check-status'), ['last_name' => $lastName, 'code' => $code])
+        ->assertOk()
+        ->assertSee([$applicant->jobPosition->title, 'Interview stage'])
+        ->assertDontSee('Private note');
+})->with([
+    'as given' => ['O\'Neal Aziz', 'ABCDE-23456'],
+    'different case, no dash' => [' o\'neal  aziz ', 'abcde 23456'],
+]);
+
+it('does not reveal an application when the name or code is wrong', function (string $lastName, string $code) {
+    Applicant::factory()->create(['last_name' => 'Aziz', 'reference' => 'ABCDE-23456']);
+
+    $this->post(route('careers.check-status'), ['last_name' => $lastName, 'code' => $code])
+        ->assertRedirect(route('careers.status'))
+        ->assertSessionHasErrors('lookup');
+})->with([['Smith', 'ABCDE-23456'], ['Aziz', 'ABCDE-23457']]);
+
+it('limits how often a status can be checked', function () {
+    foreach (range(1, 10) as $attempt) {
+        $this->post(route('careers.check-status'), ['last_name' => 'Aziz', 'code' => 'AAAAA-AAAAA'])->assertRedirect();
+    }
+
+    $this->post(route('careers.check-status'), ['last_name' => 'Aziz', 'code' => 'AAAAA-AAAAA'])->assertTooManyRequests();
+});
+
+it('links to the status page from the openings', function () {
+    $opening = JobPosition::factory()->published()->create(['title' => 'Application Status']);
+
+    expect($opening->slug)->not->toBe('application-status');
+    $this->get(route('careers.index'))->assertSee(route('careers.status'));
+    $this->get(route('careers.show', $opening))->assertSee('Already applied?');
+    $this->get(route('careers.status'))->assertOk()->assertSee('Application code');
+});
+
+it('keeps applicant files away from the public', function () {
+    Storage::disk(Applicant::RESUME_DISK)->put('resumes/cv.docx', 'word');
+    $applicant = Applicant::factory()->create(['resume_path' => 'resumes/cv.docx']);
+
+    $this->get(route('applicants.document', [$applicant, 'resume']))->assertNotFound();
+    $this->get(route('applicants.word-document', [$applicant, 'resume']))->assertNotFound();
+});
