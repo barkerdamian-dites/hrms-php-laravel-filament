@@ -8,6 +8,7 @@ use App\Filament\Employee\Pages\SubmitLeaveRequest;
 use App\Filament\Pages\Reports\LeaveBalanceReport;
 use App\Filament\Resources\LeaveBalanceResource;
 use App\Filament\Resources\LeaveBalanceResource\Pages\ListLeaveBalances;
+use App\Filament\Resources\LeaveLedgerEntryResource\Pages\EditLeaveLedgerEntry;
 use App\Filament\Resources\LeaveLedgerEntryResource\Pages\ListLeaveLedgerEntries;
 use App\Filament\Resources\LeavePolicyResource\Pages\EditLeavePolicy;
 use App\Filament\Resources\LeavePolicyResource\Pages\ListLeavePolicies;
@@ -24,6 +25,7 @@ use App\Models\User;
 use App\Services\LeaveBalanceCalculator;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -264,4 +266,37 @@ it('hides the adjust button from people who cannot add ledger entries', function
     $this->actingAs($viewer);
 
     Livewire::test(ListLeaveBalances::class)->assertActionHidden(TestAction::make('adjustBalance')->table($this->employee));
+});
+
+it('only lets HR edit and choose the ledger entries that change the balance', function () {
+    [$accrual, $deduction, $reversal, $adjustment, $expiry] = collect(['ACCRUAL', 'DEDUCTION', 'REVERSAL', 'ADJUSTMENT', 'EXPIRY'])->map(fn (string $type): LeaveLedgerEntry => LeaveLedgerEntry::create([
+        'employer_id' => $this->employee->id,
+        'ministry_id' => $this->employee->ministry_id,
+        'leave_type_id' => $this->annual->id,
+        'entry_type' => $type,
+        'amount_minutes' => 480,
+        'occurred_on' => '2027-03-01',
+    ]))->all();
+
+    $list = Livewire::test(ListLeaveLedgerEntries::class)->assertCanSeeTableRecords([$accrual, $deduction, $reversal, $adjustment, $expiry]);
+
+    foreach ([$accrual, $deduction, $reversal] as $history) {
+        $list->assertActionHidden(TestAction::make('edit')->table($history))
+            ->assertActionHidden(TestAction::make('delete')->table($history));
+        Livewire::test(EditLeaveLedgerEntry::class, ['record' => $history->id])->assertForbidden();
+    }
+
+    foreach ([$adjustment, $expiry] as $change) {
+        $list->assertActionVisible(TestAction::make('edit')->table($change))
+            ->assertActionVisible(TestAction::make('delete')->table($change));
+    }
+
+    Livewire::test(EditLeaveLedgerEntry::class, ['record' => $adjustment->id])
+        ->assertFormFieldExists('entry_type', fn (Select $field): bool => $field->getOptions() === ['ADJUSTMENT' => 'Adjustment', 'EXPIRY' => 'Expiry'])
+        ->fillForm(['entry_type' => 'ACCRUAL'])
+        ->call('save')
+        ->assertHasFormErrors(['entry_type'])
+        ->fillForm(['entry_type' => 'ADJUSTMENT', 'amount_minutes' => -480])
+        ->call('save')
+        ->assertHasNoFormErrors();
 });

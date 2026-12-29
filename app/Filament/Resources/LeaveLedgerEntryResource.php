@@ -15,11 +15,14 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class LeaveLedgerEntryResource extends Resource
@@ -31,6 +34,22 @@ class LeaveLedgerEntryResource extends Resource
     protected static string|UnitEnum|null $navigationGroup = 'Leave Management';
 
     protected static ?int $navigationSort = 5;
+
+    /** Leave earned and taken is recorded by the app, so only HR's own entries can be changed. */
+    public static function getEditAuthorizationResponse(Model $record): Response
+    {
+        return self::isChangeable($record) ? parent::getEditAuthorizationResponse($record) : Response::deny();
+    }
+
+    public static function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        return self::isChangeable($record) ? parent::getDeleteAuthorizationResponse($record) : Response::deny();
+    }
+
+    private static function isChangeable(Model $record): bool
+    {
+        return $record instanceof LeaveLedgerEntry && $record->entry_type?->changesBalance();
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -71,22 +90,25 @@ class LeaveLedgerEntryResource extends Resource
                         ->helperText('Optional. Link this entry to the leave request that caused it. Leave empty for manual adjustments not tied to a specific request.'),
                     Select::make('entry_type')
                         ->native(false)
-                        ->options(LeaveLedgerEntryType::labels())
+                        ->options(LeaveLedgerEntryType::changeableLabels())
                         ->required()
-                        ->helperText('Adjustment (a correction by HR) and Expiry change the balance in the leave year they fall in. Accrual, Deduction and Reversal are history only: earned leave comes from the leave policy, and used leave from approved requests.'),
+                        ->live()
+                        ->helperText(fn (Get $get): string => ($get('entry_type') instanceof LeaveLedgerEntryType ? $get('entry_type') : LeaveLedgerEntryType::tryFrom((string) $get('entry_type'))) === LeaveLedgerEntryType::Expiry
+                            ? 'Takes away unused leave that has run out.'
+                            : 'Adds leave or takes it away, for example to correct a mistake.'),
                     TextInput::make('amount_minutes')
                         ->label('Amount')
                         ->numeric()
                         ->required()
                         ->suffix('min')
-                        ->helperText('In minutes. 480 = 1 full day (8 hrs). For an adjustment, use a minus sign to take leave away, e.g. -480.'),
+                        ->helperText('In minutes. 480 = 1 full day (8 hrs). To take leave away with an adjustment, put a minus sign in front: -480 takes away 1 day.'),
                 ]),
                 Grid::make(2)->schema([
                     DatePicker::make('occurred_on')
                         ->native(false)
                         ->label('Occurred On')
                         ->required()
-                        ->helperText('The date this transaction actually happened (not necessarily today). Used for the leave balance timeline.'),
+                        ->helperText('The date this happened. An adjustment only counts in the leave year this date is in.'),
                     Textarea::make('note')
                         ->maxLength(65535)
                         ->helperText('Optional. Briefly explain why this entry exists, especially for manual adjustments (e.g. "Correction for miscalculated accrual in Jan 2026").'),
@@ -125,6 +147,11 @@ class LeaveLedgerEntryResource extends Resource
                 TextColumn::make('occurred_on')
                     ->date()
                     ->sortable(),
+                TextColumn::make('note')
+                    ->limit(40)
+                    ->tooltip(fn (LeaveLedgerEntry $record): ?string => $record->note)
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('leaveRequest.id')
                     ->label('Request #')
                     ->sortable()
@@ -168,6 +195,7 @@ class LeaveLedgerEntryResource extends Resource
                     Actions\DeleteBulkAction::make(),
                 ]),
             ])
+            ->checkIfRecordIsSelectableUsing(fn (LeaveLedgerEntry $record): bool => self::isChangeable($record))
             ->defaultSort('occurred_on', 'desc');
     }
 
