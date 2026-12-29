@@ -78,7 +78,7 @@ class SalaryScaleResource extends Resource
                 ->native(false)
                 ->relationship('salaryStructure', 'name', fn ($query) => $query->where('is_active', true))
                 ->preload()
-                ->helperText('The salary structure (allowances and deductions) used for salaries paid from this scale. Leave empty to keep each employee\'s current one.'),
+                ->helperText('The salary structure (deductions) used for salaries paid from this scale. Leave empty to keep each employee\'s current one.'),
         ];
     }
 

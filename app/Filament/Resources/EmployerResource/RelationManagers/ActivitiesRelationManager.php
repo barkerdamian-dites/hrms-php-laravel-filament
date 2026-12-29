@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\EmployerResource\RelationManagers;
 
-use App\Models\Activity;
 use App\Models\Document;
 use App\Models\Employer;
+use App\Models\EmployerAllowance;
 use App\Models\EmployerCompensation;
 use App\Models\EmployerShift;
 use App\Models\LeaveRequest;
@@ -41,6 +41,9 @@ class ActivitiesRelationManager extends RelationManager
                 })->orWhere(function (Builder $q) use ($employer) {
                     $q->where('subject_type', EmployerCompensation::class)
                         ->whereIn('subject_id', $employer->compensations()->pluck('id'));
+                })->orWhere(function (Builder $q) use ($employer) {
+                    $q->where('subject_type', EmployerAllowance::class)
+                        ->whereIn('subject_id', $employer->allowances()->pluck('id'));
                 })->orWhere(function (Builder $q) use ($employer) {
                     $q->where('subject_type', EmployerShift::class)
                         ->whereIn('subject_id', $employer->employerShifts()->pluck('id'));

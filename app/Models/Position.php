@@ -8,6 +8,7 @@ use App\Services\DefaultManagerService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Translatable\HasTranslations;
 
@@ -48,10 +49,16 @@ class Position extends Model
         });
     }
 
-    /** Pay template (allowances and deductions) for whoever holds or acts in this position. */
+    /** Pay template (deductions) for whoever holds or acts in this position. */
     public function salaryStructure(): BelongsTo
     {
         return $this->belongsTo(SalaryStructure::class);
+    }
+
+    /** Allowances everyone in this position is entitled to. */
+    public function allowances(): HasMany
+    {
+        return $this->hasMany(PositionAllowance::class);
     }
 
     /** Access roles held by whoever holds or acts in this position. */

@@ -6,6 +6,7 @@ use App\Enums\SalaryItemType;
 use App\Models\Employer;
 use App\Models\EmployerCompensation;
 use App\Models\SocialSecurityRule;
+use App\Services\AllowanceService;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Pages\Page;
@@ -44,6 +45,8 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->with([
                         'department',
                         'ministry',
+                        'position.allowances.allowance',
+                        'allowances.allowance',
                         'compensations' => fn ($q) => $q->whereNull('effective_to')->with('salaryStructure.items'),
                     ])
             )
@@ -74,8 +77,13 @@ class PayrollRegisterReport extends Page implements HasTable
                             ->whereNull('effective_to')
                             ->limit(1)])
                         ->orderBy('basic_salary_sort', $direction)),
+                TextColumn::make('allowances')
+                    ->label('Allowances')
+                    ->getStateUsing(fn ($record) => $this->calculateAllowances($record))
+                    ->numeric(decimalPlaces: 2)
+                    ->color('success'),
                 TextColumn::make('total_earnings')
-                    ->label('Earnings')
+                    ->label('Other Earnings')
                     ->getStateUsing(fn ($record) => $this->calculateEarnings($record))
                     ->numeric(decimalPlaces: 2)
                     ->color('success'),
@@ -125,23 +133,16 @@ class PayrollRegisterReport extends Page implements HasTable
         return $employer->compensations->first();
     }
 
-    private function calculateEarnings(Employer $employer): float
+    private function calculateAllowances(Employer $employer): float
     {
         $compensation = $this->getActiveCompensation($employer);
-        if (! $compensation) {
-            return 0;
-        }
 
-        $basic = (float) $compensation->basic_salary;
-        $total = 0;
+        return $compensation ? app(AllowanceService::class)->monthlyTotal($employer, (float) $compensation->basic_salary) : 0;
+    }
 
-        foreach ($compensation->salaryStructure?->items ?? [] as $item) {
-            if ($item->type === SalaryItemType::Earning) {
-                $total += (float) $item->calculateAmount($basic);
-            }
-        }
-
-        return $total;
+    private function calculateEarnings(Employer $employer): float
+    {
+        return app(AllowanceService::class)->templateEarnings($this->getActiveCompensation($employer));
     }
 
     private function calculateDeductions(Employer $employer): float
@@ -198,10 +199,11 @@ class PayrollRegisterReport extends Page implements HasTable
         }
 
         $basic = (float) $compensation->basic_salary;
+        $allowances = $this->calculateAllowances($employer);
         $earnings = $this->calculateEarnings($employer);
         $deductions = $this->calculateDeductions($employer);
         $ssEmployee = $this->calculateSS($employer, 'employee');
 
-        return $earnings - $deductions - $ssEmployee;
+        return $basic + $allowances + $earnings - $deductions - $ssEmployee;
     }
 }

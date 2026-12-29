@@ -31,6 +31,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             OrganizationSeeder::class,
+            AllowanceSeeder::class,
             SalaryStructureSeeder::class,
             ShiftSeeder::class,
             LeaveSetupSeeder::class,
