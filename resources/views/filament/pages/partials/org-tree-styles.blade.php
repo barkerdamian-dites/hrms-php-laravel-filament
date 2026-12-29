@@ -14,7 +14,9 @@
     .org-tree ul > li::after { left: 50%; border-left: 2px solid var(--org-line); }
     .org-tree ul > li:first-child::before,
     .org-tree ul > li:last-child::after { border-top: 0; }
-    .org-tree ul > li:last-child::before { border-right: 2px solid var(--org-line); border-top-right-radius: 10px; }
+    /* The last child is drawn by its curved ::before, set 2px over so it meets the line in from the parent */
+    .org-tree ul > li:last-child:not(:only-child)::after { border-left: 0; }
+    .org-tree ul > li:last-child::before { right: calc(50% - 2px); width: calc(50% + 2px); border-right: 2px solid var(--org-line); border-top-right-radius: 10px; }
     .org-tree ul > li:first-child::after { border-top-left-radius: 10px; }
     .org-tree ul > li:only-child::before { display: none; }
     .org-tree ul > li:only-child::after { border-top: 0; border-radius: 0; }
