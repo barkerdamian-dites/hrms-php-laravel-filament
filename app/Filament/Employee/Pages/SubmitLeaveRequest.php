@@ -117,7 +117,11 @@ class SubmitLeaveRequest extends Page implements HasForms
                                 $color = $value > 0 ? 'text-success-600' : 'text-danger-600';
                                 $label = ($value >= 0 ? '+' : '')."{$value} {$unit} available";
 
-                                return new HtmlString("<span class=\"font-semibold {$color}\">{$label}</span>");
+                                $longService = $result['long_service'] > 0
+                                    ? ' <span class="text-gray-500">(includes '.round($result['long_service'] / 480, 1).' for long service)</span>'
+                                    : '';
+
+                                return new HtmlString("<span class=\"font-semibold {$color}\">{$label}</span>{$longService}");
                             }),
 
                         Select::make('day_part')

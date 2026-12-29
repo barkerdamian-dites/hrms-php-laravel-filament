@@ -8,23 +8,27 @@ use App\Enums\LeaveRequestStatus;
 use App\Models\Employer;
 use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
+use App\Settings\LongServiceLeaveSettings;
 use Carbon\Carbon;
 
 class LeaveBalanceCalculator
 {
+    public function __construct(private LongServiceLeaveSettings $longService) {}
+
     /**
      * Compute the leave balance for an employee and leave type.
      *
      * Returns:
      *   - minutes:  net available (accrued - used)
      *   - days:     same in days
-     *   - accrued:  total accrued minutes for current period
+     *   - accrued:  total accrued minutes for current period, including long_service
+     *   - long_service: extra annual leave minutes for long service
      *   - used:     minutes from FinalApproved requests in current period
      *   - pending:  minutes from in-flight requests (not yet deducted)
      */
     public function getBalance(Employer $employee, int $leaveTypeId): array
     {
-        $zero = ['minutes' => 0, 'days' => 0.0, 'accrued' => 0, 'used' => 0, 'pending' => 0];
+        $zero = ['minutes' => 0, 'days' => 0.0, 'accrued' => 0, 'long_service' => 0, 'used' => 0, 'pending' => 0];
 
         $policy = LeavePolicy::resolveFor($employee->ministry_id, $leaveTypeId);
 
@@ -38,7 +42,8 @@ class LeaveBalanceCalculator
             return $zero;
         }
 
-        $accrued = $this->computeAccrued($policy, $periodStart);
+        $longService = $periodStart->isAfter(Carbon::today()) ? 0 : $this->longServiceMinutes($employee, $policy);
+        $accrued = $this->computeAccrued($policy, $periodStart) + $longService;
 
         $used = (int) LeaveRequest::where('employer_id', $employee->id)
             ->where('leave_type_id', $leaveTypeId)
@@ -61,9 +66,24 @@ class LeaveBalanceCalculator
             'minutes' => $available,
             'days' => round($available / 480, 2),
             'accrued' => $accrued,
+            'long_service' => $longService,
             'used' => $used,
             'pending' => $pending,
         ];
+    }
+
+    /**
+     * Extra annual leave for long unbroken service, on top of the policy and its yearly cap.
+     */
+    private function longServiceMinutes(Employer $employee, LeavePolicy $policy): int
+    {
+        if (! $employee->hire_date || ! $policy->leaveType?->isAnnual()) {
+            return 0;
+        }
+
+        $reachedOn = $employee->hire_date->copy()->startOfDay()->addYears($this->longService->years);
+
+        return $reachedOn->isAfter(Carbon::today()) ? 0 : (int) round($this->longService->extra_days * 480);
     }
 
     /**
@@ -110,7 +130,7 @@ class LeaveBalanceCalculator
     private function resolveFixedDate(string $monthDay, Carbon $today): Carbon
     {
         [$month, $day] = explode('-', $monthDay);
-        $date = Carbon::createFromDate($today->year, (int) $month, (int) $day);
+        $date = Carbon::createFromDate($today->year, (int) $month, (int) $day)->startOfDay();
 
         if ($date->isAfter($today)) {
             $date->subYear();

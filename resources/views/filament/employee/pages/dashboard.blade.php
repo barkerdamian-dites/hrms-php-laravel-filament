@@ -184,7 +184,7 @@
                         ];
                         $offset = 0;
                     @endphp
-                    <p class="text-xs text-gray-500 dark:text-gray-400">This leave year · {{ $fmt($annual['earned']) }} {{ $annual['unit'] }} earned</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">This leave year · {{ $fmt($annual['earned']) }} {{ $annual['unit'] }} earned{{ $annual['long_service'] > 0 ? ', including '.$fmt($annual['long_service']).' for long service' : '' }}</p>
                     <div class="mt-4 flex flex-col items-center gap-5">
                         <div class="relative size-44 shrink-0">
                             <svg viewBox="0 0 100 100" class="size-full -rotate-90">

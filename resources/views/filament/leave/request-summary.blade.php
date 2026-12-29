@@ -78,7 +78,7 @@
                     <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-warning-400"></span>Other requests waiting {{ $fmt($impact['other_pending']) }}</span>
                 @endif
                 <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-primary-500"></span>This request {{ $fmt($impact['this_request']) }}</span>
-                <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-gray-100 ring-1 ring-gray-300 dark:bg-white/10"></span>Earned this period {{ $fmt($balance['earned']) }}</span>
+                <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-gray-100 ring-1 ring-gray-300 dark:bg-white/10"></span>Earned this period {{ $fmt($balance['earned']) }}{{ $balance['long_service'] > 0 ? ' (includes '.$fmt($balance['long_service']).' for long service)' : '' }}</span>
             </div>
             @if ($impact['exceeds'])
                 <p class="mt-3 flex items-center gap-1.5 font-medium text-danger-700 dark:text-danger-400">

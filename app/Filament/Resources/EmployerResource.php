@@ -334,7 +334,7 @@ class EmployerResource extends Resource
                                                     ->native(false)
                                                     ->label('Hiring Date')
                                                     ->required()
-                                                    ->helperText('The first official working day. Used to calculate tenure, leave accrual start, and payroll eligibility.'),
+                                                    ->helperText('The first official working day. Used to calculate years of service, leave accrual start, and payroll eligibility. For someone who left and came back, use the date they came back.'),
                                                 DatePicker::make('probation_period_start_date')
                                                     ->native(false)
                                                     ->label('Probation Start')
