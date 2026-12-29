@@ -18,7 +18,7 @@ class HomeStatic extends StatsOverviewWidget
     protected function getStats(): array
     {
         return [
-            Stat::make('Brnaches', number_format(Ministry::count()))->icon('heroicon-s-building-office'),
+            Stat::make('Ministries', number_format(Ministry::count()))->icon('heroicon-s-building-office'),
             Stat::make('Departments', number_format(Department::count()))->icon('heroicon-s-rectangle-group'),
             Stat::make('Employees', number_format(Employer::count()))->icon('heroicon-s-user-group'),
             Stat::make('Leave Requests', number_format(LeaveRequest::count()))->icon('heroicon-s-document-duplicate'),
