@@ -126,13 +126,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     /** The salary being paid today, or the next one to start. */
     public function currentCompensation(): ?EmployerCompensation
     {
-        $running = $this->compensations()
-            ->where(fn ($query) => $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', today()))
-            ->orderBy('effective_from')
-            ->orderBy('id')
-            ->get();
-
-        return $running->last(fn (EmployerCompensation $compensation): bool => $compensation->effective_from->lte(today())) ?? $running->first();
+        return EmployerCompensation::current($this->compensations()->running()->get());
     }
 
     /** Only where this employee differs from their position; AllowanceService works out what they get. */

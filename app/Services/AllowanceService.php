@@ -2,12 +2,17 @@
 
 namespace App\Services;
 
+use App\Enums\ActingAllowanceRule;
+use App\Enums\PayBasis;
 use App\Enums\SalaryCalculationType;
 use App\Enums\SalaryItemType;
 use App\Models\Allowance;
 use App\Models\Employer;
 use App\Models\EmployerCompensation;
+use App\Models\EmploymentAction;
 use App\Models\Position;
+use App\Models\SalaryScale;
+use App\Settings\AllowanceSettings;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,6 +34,11 @@ class AllowanceService
     /** From the position, but turned off for this employee. */
     public const SOURCE_OFF = 'off';
 
+    /** From the position they are acting in, replacing their own for now. */
+    public const SOURCE_ACTING = 'acting';
+
+    public function __construct(private AllowanceSettings $settings) {}
+
     /**
      * Every allowance of an employee, including the ones turned off.
      *
@@ -36,8 +46,15 @@ class AllowanceService
      */
     public function forEmployee(Employer $employee, ?float $basicSalary = null): Collection
     {
-        $employee->loadMissing(['position.allowances.allowance', 'allowances.allowance']);
-        $lines = $employee->position ? $this->forPosition($employee->position, $basicSalary)->keyBy(fn (array $line): int => $line['allowance']->id) : collect();
+        $basicSalary = $this->basisSalary($employee, $basicSalary);
+        $position = $this->entitlingPosition($employee);
+        $lines = $position ? $this->forPosition($position, $basicSalary)->keyBy(fn (array $line): int => $line['allowance']->id) : collect();
+
+        if ($this->inheritsWhileActing($employee)) {
+            return $lines->map(fn (array $line): array => [...$line, 'source' => self::SOURCE_ACTING])->values();
+        }
+
+        $employee->loadMissing('allowances.allowance');
 
         foreach ($employee->allowances as $own) {
             $default = $lines->get($own->allowance_id);
@@ -61,6 +78,51 @@ class AllowanceService
         }
 
         return $lines->values();
+    }
+
+    /** The acting appointment in effect, if the employee is in its position. */
+    public function acting(Employer $employee): ?EmploymentAction
+    {
+        $acting = $employee->activeActing;
+
+        return $acting && $acting->to_position_id === $employee->position_id ? $acting : null;
+    }
+
+    /** Whether the acting position's allowances replace the employee's own right now. */
+    public function inheritsWhileActing(Employer $employee): bool
+    {
+        return $this->settings->acting_rule === ActingAllowanceRule::Inherit && $this->acting($employee) !== null;
+    }
+
+    /** The position the employee holds in their own right, not the one they are acting in. */
+    public function ownPosition(Employer $employee): ?Position
+    {
+        $acting = $this->acting($employee);
+
+        return $acting ? $acting->fromPosition : $employee->position;
+    }
+
+    /** The salary percentages are taken from: under the "leave unchanged" rule, the normal salary and not the acting one. */
+    public function basisSalary(Employer $employee, ?float $paidSalary): ?float
+    {
+        $acting = $this->acting($employee);
+        $hasActingSalary = $acting && ($acting->basic_salary !== null || $acting->salary_grade !== null);
+
+        if ($paidSalary === null || ! $hasActingSalary || $this->inheritsWhileActing($employee)) {
+            return $paidSalary;
+        }
+
+        $scaleSalary = $employee->pay_basis === PayBasis::Scale && $employee->salary_grade !== null && $employee->salary_step !== null
+            ? SalaryScale::inForceOn(today())?->monthlyAmountFor($employee->salary_grade, $employee->salary_step)
+            : null;
+        $previous = $acting->previousCompensation?->basic_salary;
+
+        return $scaleSalary ?? ($previous !== null ? (float) $previous : $paidSalary);
+    }
+
+    private function entitlingPosition(Employer $employee): ?Position
+    {
+        return $this->inheritsWhileActing($employee) ? $employee->position : $this->ownPosition($employee);
     }
 
     /** @return Collection<int, AllowanceLine> */
@@ -105,7 +167,7 @@ class AllowanceService
     public function set(Position|Employer $owner, Allowance $allowance, SalaryCalculationType $type, float $value): void
     {
         if ($owner instanceof Employer) {
-            $default = $owner->position()->first()?->allowances()->where('allowance_id', $allowance->id)->first();
+            $default = $this->ownPosition($owner)?->allowances()->where('allowance_id', $allowance->id)->first();
 
             if ($default && $default->calculation_type === $type && abs($default->value - $value) < 0.0001) {
                 $this->reset($owner, $allowance);

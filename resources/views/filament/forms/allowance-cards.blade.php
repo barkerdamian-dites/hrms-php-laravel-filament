@@ -19,6 +19,7 @@
         'changed' => ['Changed for employee', 'warning'],
         'personal' => ['Employee only', 'info'],
         'off' => ['Turned off', 'danger'],
+        'acting' => ['From acting position', 'info'],
     ];
     $addButton = $saved ? $getAction('addAllowance') : null;
     $canAdd = (bool) $addButton?->isVisible();
@@ -26,11 +27,28 @@
 @endphp
 
 <div class="space-y-4">
+    @if ($acting ?? null)
+        <div class="flex gap-3 rounded-xl border border-info-200 bg-info-50 p-4 text-sm text-info-800 dark:border-info-500/30 dark:bg-info-500/10 dark:text-info-200">
+            <x-filament::icon icon="heroicon-o-arrows-right-left" class="size-5 shrink-0" />
+            <p>
+                <span class="font-semibold">Acting as {{ $acting['position'] }}{{ $acting['until'] ? ' until '.$acting['until'] : '' }}.</span>
+                @if ($acting['inherits'])
+                    These allowances replace their own for now. Their own come back when the acting ends, and can be edited then.
+                @else
+                    Their own allowances stay the same while acting.
+                    @if ($acting['basis'] !== null && $pay)
+                        Percentages use their normal salary of {{ AllowanceResource::money($acting['basis'], $pay['currency']) }}.
+                    @endif
+                @endif
+            </p>
+        </div>
+    @endif
+
     @if ($pay)
         <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
             <dl class="flex flex-wrap items-end gap-x-6 gap-y-3">
                 <div>
-                    <dt class="text-xs text-gray-500 dark:text-gray-400">Basic salary</dt>
+                    <dt class="text-xs text-gray-500 dark:text-gray-400">{{ ($acting['basis'] ?? null) !== null ? 'Acting salary' : 'Basic salary' }}</dt>
                     <dd class="text-base font-semibold text-gray-950 tabular-nums dark:text-white">{{ AllowanceResource::money($pay['basic'], $pay['currency']) }}</dd>
                 </div>
                 <div>
@@ -87,7 +105,7 @@
                     $id = $line['allowance']->id;
                     $isOff = $source === 'off';
                     $actions = match (true) {
-                        ! $saved => [],
+                        ! $saved, $source === 'acting' => [],
                         $owner === 'position', $source === 'personal' => [['editAllowance', []], ['removeAllowance', []]],
                         $source === 'changed' => [['editAllowance', []], ['resetAllowance', []], ['turnOffAllowance', []]],
                         $isOff => [['resetAllowance', ['off' => true]]],

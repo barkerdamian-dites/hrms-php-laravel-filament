@@ -16,6 +16,7 @@ use App\Models\Position;
 use App\Models\SalaryScale;
 use App\Models\SalaryStructure;
 use App\Services\EmploymentActionService;
+use App\Settings\AllowanceSettings;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Actions\Action;
@@ -45,6 +46,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 use LogicException;
 use UnitEnum;
 
@@ -374,7 +376,7 @@ class EmploymentActionResource extends Resource
 
             Section::make('New salary')
                 ->description(fn (Get $get): string => match (true) {
-                    $type === EmploymentActionType::Acting => 'Paid for the acting period only; the previous salary resumes the day after the end date.',
+                    $type === EmploymentActionType::Acting => 'Paid for the acting period only; the previous salary resumes the day after the end date. Allowances while acting: '.Str::lcfirst(app(AllowanceSettings::class)->acting_rule->getLabel()).'.',
                     $type === EmploymentActionType::Transfer => 'Optional. Leave the salary empty to keep the current pay.',
                     default => 'Takes effect on the effective date and replaces the current salary.',
                 })

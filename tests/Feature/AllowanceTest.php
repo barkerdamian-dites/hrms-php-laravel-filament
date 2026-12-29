@@ -3,12 +3,14 @@
 use App\Enums\EmploymentActionType;
 use App\Enums\SalaryCalculationType;
 use App\Filament\Pages\Reports\PayrollRegisterReport;
+use App\Filament\Pages\Reports\SocialSecurityReport;
 use App\Filament\Resources\AllowanceResource\Pages\ManageAllowances;
 use App\Filament\Resources\EmployerResource\Pages\CreateEmployer;
 use App\Filament\Resources\EmployerResource\Pages\EditEmployer;
 use App\Filament\Resources\EmployerResource\Pages\ViewEmployer;
 use App\Filament\Resources\PositionResource\Pages\CreatePosition;
 use App\Filament\Resources\PositionResource\Pages\EditPosition;
+use App\Models\Activity;
 use App\Models\Allowance;
 use App\Models\ApprovalWorkflow;
 use App\Models\Department;
@@ -19,10 +21,13 @@ use App\Models\SalaryStructure;
 use App\Models\User;
 use App\Services\AllowanceService;
 use App\Services\EmploymentActionService;
+use App\Services\SalaryScaleService;
+use App\Settings\AllowanceSettings;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
@@ -188,24 +193,6 @@ it('works for an employee without a salary or a position', function () {
     expect($this->service->forEmployee($starter->fresh())->first()['amount'])->toBeNull();
 });
 
-it('pays the acting position\'s allowances while acting, then the employee\'s own again', function () {
-    $this->service->set($this->director, $this->housing, SalaryCalculationType::Percentage, 25);
-    ApprovalWorkflow::factory()->forType(EmploymentActionType::Acting)->create()
-        ->steps()->create(['step' => 1, 'name' => 'HR', 'approver_type' => 'user', 'user_id' => auth()->id()]);
-
-    $this->travelTo('2027-03-01');
-    $actions = app(EmploymentActionService::class);
-    $acting = $actions->submit($this->employee, EmploymentActionType::Acting, ['effective_from' => '2027-03-01', 'effective_to' => '2027-03-31', 'to_position_id' => $this->director->id]);
-    $actions->approve($acting->approvals[0], auth()->user());
-
-    expect(allowancesOf($this->employee))->toBe(['Housing Allowance' => ['position', 500.0]]);
-
-    $this->travelTo('2027-04-01');
-    $actions->processDue();
-
-    expect(array_keys(allowancesOf($this->employee)))->toBe(['Housing Allowance', 'Phone Allowance']);
-});
-
 it('includes basic salary and allowances in the payroll register', function () {
     $this->template->items()->create(['name' => ['en' => 'Loan'], 'type' => 'deduction', 'calculation_type' => 'fixed', 'value' => 100]);
     $this->template->items()->create(['name' => ['en' => 'Bonus'], 'type' => 'earning', 'calculation_type' => 'fixed', 'value' => 30]);
@@ -257,3 +244,131 @@ it('moves allowances out of pay templates without changing anyone\'s pay', funct
         ->and($this->template->items()->pluck('type')->map->value->all())->toBe(['deduction'])
         ->and($management->items()->count())->toBe(0);
 });
+
+/** The officer acts as Director for March 2027, on an acting salary of 4,000 unless told otherwise. */
+function actAsDirector(array $pay = ['basic_salary' => 4000, 'currency_code' => 'XCD']): void
+{
+    $test = test();
+    $test->service->set($test->director, $test->housing, SalaryCalculationType::Percentage, 25);
+    $test->service->set($test->director, $test->uniform, SalaryCalculationType::Fixed, 400);
+
+    ApprovalWorkflow::factory()->forType(EmploymentActionType::Acting)->create()
+        ->steps()->create(['step' => 1, 'name' => 'HR', 'approver_type' => 'user', 'user_id' => auth()->id()]);
+
+    $test->travelTo('2027-03-01');
+    $actions = app(EmploymentActionService::class);
+    $acting = $actions->submit($test->employee, EmploymentActionType::Acting, [
+        'effective_from' => '2027-03-01',
+        'effective_to' => '2027-03-31',
+        'to_position_id' => $test->director->id,
+        'salary_structure_id' => $test->template->id,
+        ...$pay,
+    ]);
+    $actions->approve($acting->approvals[0], auth()->user());
+}
+
+function setActingRule(string $rule): void
+{
+    Livewire::test(ManageAllowances::class)
+        ->callAction('actingPolicy', ['acting_rule' => $rule])
+        ->assertHasNoFormErrors();
+}
+
+it('leaves allowances unchanged while acting by default, on the normal salary', function () {
+    $this->service->set($this->employee, $this->phone, SalaryCalculationType::Fixed, 60);
+    $before = allowancesOf($this->employee);
+
+    actAsDirector();
+
+    expect($this->employee->fresh()->currentCompensation()->basic_salary)->toEqual(4000)
+        ->and(allowancesOf($this->employee))->toBe($before);
+
+    Livewire::test(EditEmployer::class, ['record' => $this->employee->id])
+        ->assertSee(['Acting as Director until Mar 31, 2027', 'normal salary of XCD 2,000.00'])
+        ->callAction(allowanceCard('editAllowance', $this->phone), ['calculation_type' => 'fixed', 'value' => 50]);
+
+    expect($this->employee->allowances()->count())->toBe(0);
+});
+
+it('uses the current scale amount of the employee\'s own grade as the normal salary', function () {
+    app(SalaryScaleService::class)->createScale(
+        ['name' => 'Scale', 'effective_from' => '2026-01-01', 'currency_code' => 'XCD', 'amount_period' => 'monthly', 'max_step' => 2],
+        [['grade' => '5', 'step' => 1, 'amount' => 2000], ['grade' => '5', 'step' => 2, 'amount' => 2200]],
+    );
+    $this->employee->update(['pay_basis' => 'scale', 'salary_grade' => '5', 'salary_step' => 1]);
+    actAsDirector();
+    $this->employee->fresh()->update(['salary_step' => 2]);
+
+    expect(allowancesOf($this->employee)['Housing Allowance'])->toBe(['position', 220.0]);
+});
+
+it('replaces all of the employee\'s allowances while acting when the policy is to inherit, then gives them back', function () {
+    $this->service->set($this->employee, $this->housing, SalaryCalculationType::Percentage, 12);
+    $this->service->turnOff($this->employee, $this->phone);
+    $before = allowancesOf($this->employee);
+
+    setActingRule('inherit');
+    actAsDirector();
+
+    expect(allowancesOf($this->employee))->toBe([
+        'Housing Allowance' => ['acting', 1000.0],
+        'Uniform Allowance' => ['acting', 400.0],
+    ]);
+
+    Livewire::test(EditEmployer::class, ['record' => $this->employee->id])
+        ->assertSee(['These allowances replace their own for now', 'From acting position'])
+        ->assertActionHidden(allowanceCard('editAllowance', $this->housing))
+        ->assertActionHidden(allowanceCard('addAllowance'));
+
+    $this->travelTo('2027-04-01');
+    app(EmploymentActionService::class)->processDue();
+
+    expect(allowancesOf($this->employee))->toBe($before);
+});
+
+it('applies a change of policy to people already acting', function () {
+    actAsDirector(pay: []);
+    expect(allowancesOf($this->employee)['Housing Allowance'])->toBe(['position', 200.0]);
+
+    setActingRule('inherit');
+    app()->forgetInstance(AllowanceSettings::class);
+    expect(allowancesOf($this->employee)['Housing Allowance'])->toBe(['acting', 500.0])
+        ->and(Activity::where('description', 'Acting allowance policy was updated')->exists())->toBeTrue();
+
+    setActingRule('unchanged');
+    app()->forgetInstance(AllowanceSettings::class);
+    expect(allowancesOf($this->employee)['Housing Allowance'])->toBe(['position', 200.0]);
+});
+
+it('only lets people who manage allowances change the acting policy', function () {
+    $viewer = User::factory()->create();
+    $viewer->givePermissionTo(Permission::firstOrCreate(['name' => 'ViewAny:Allowance', 'guard_name' => 'web']));
+    $this->actingAs($viewer);
+
+    Livewire::test(ManageAllowances::class)->assertActionHidden('actingPolicy');
+});
+
+it('keeps people on temporary acting pay in the payroll and social security reports', function (string $rule, float $allowances) {
+    $colleague = allowanceStaff('Cora Colleague', $this->officer, 3000);
+    setActingRule($rule);
+    actAsDirector();
+
+    Livewire::test(PayrollRegisterReport::class)
+        ->assertCanSeeTableRecords([$this->employee, $colleague])
+        ->assertTableColumnStateSet('basic_salary', 4000, $this->employee)
+        ->assertTableColumnStateSet('allowances', $allowances, $this->employee)
+        ->assertTableColumnStateSet('net_pay', 4000 + $allowances, $this->employee)
+        ->sortTable('basic_salary')
+        ->assertCanSeeTableRecords([$colleague, $this->employee], inOrder: true);
+
+    Livewire::test(SocialSecurityReport::class)
+        ->assertCanSeeTableRecords([$this->employee])
+        ->assertTableColumnStateSet('ss_base', 4000.0, $this->employee);
+
+    $this->travelTo('2027-04-01');
+    app(EmploymentActionService::class)->processDue();
+
+    Livewire::test(PayrollRegisterReport::class)
+        ->assertTableColumnStateSet('basic_salary', 2000, $this->employee)
+        ->assertTableColumnStateSet('allowances', 250.0, $this->employee);
+})->with([['unchanged', 250.0], ['inherit', 1400.0]]);

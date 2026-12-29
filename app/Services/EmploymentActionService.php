@@ -300,7 +300,7 @@ class EmploymentActionService
     }
 
     /**
-     * Acting pay: the acting position's grade (or the amount entered) with that position's allowances,
+     * Acting pay: the acting position's grade (or the amount entered) with that position's pay template,
      * for the acting period only.
      */
     private function applyActing(EmploymentAction $action, Employer $employer): void
@@ -326,7 +326,7 @@ class EmploymentActionService
         $this->switchPayTemplate($employer, $template, $action->effective_from, $action->effective_to);
     }
 
-    /** Keep the basic salary but pay the position's allowances, when no new salary was given. */
+    /** Keep the basic salary but use the position's pay template, when no new salary was given. */
     private function switchPayTemplate(Employer $employer, ?int $template, CarbonInterface $from, ?CarbonInterface $to = null): void
     {
         $current = $template ? $this->compensationOn($employer, $from) : null;

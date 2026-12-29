@@ -123,6 +123,12 @@ class EmploymentAction extends Model
         return $this->belongsTo(Position::class, 'from_position_id');
     }
 
+    /** What the employee was paid when the action started. */
+    public function previousCompensation(): BelongsTo
+    {
+        return $this->belongsTo(EmployerCompensation::class, 'previous_compensation_id');
+    }
+
     public function salaryStructure(): BelongsTo
     {
         return $this->belongsTo(SalaryStructure::class);
