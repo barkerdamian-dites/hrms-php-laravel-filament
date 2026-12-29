@@ -21,6 +21,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class LeaveLedgerEntryResource extends Resource
@@ -32,6 +34,22 @@ class LeaveLedgerEntryResource extends Resource
     protected static string|UnitEnum|null $navigationGroup = 'Leave Management';
 
     protected static ?int $navigationSort = 5;
+
+    /** Leave earned and taken is recorded by the app, so only HR's own entries can be changed. */
+    public static function getEditAuthorizationResponse(Model $record): Response
+    {
+        return self::isChangeable($record) ? parent::getEditAuthorizationResponse($record) : Response::deny();
+    }
+
+    public static function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        return self::isChangeable($record) ? parent::getDeleteAuthorizationResponse($record) : Response::deny();
+    }
+
+    private static function isChangeable(Model $record): bool
+    {
+        return $record instanceof LeaveLedgerEntry && $record->entry_type?->changesBalance();
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -72,17 +90,12 @@ class LeaveLedgerEntryResource extends Resource
                         ->helperText('Optional. Link this entry to the leave request that caused it. Leave empty for manual adjustments not tied to a specific request.'),
                     Select::make('entry_type')
                         ->native(false)
-                        ->options(LeaveLedgerEntryType::labels())
+                        ->options(LeaveLedgerEntryType::changeableLabels())
                         ->required()
                         ->live()
-                        ->helperText(fn (Get $get): string => match ($get('entry_type') instanceof LeaveLedgerEntryType ? $get('entry_type') : LeaveLedgerEntryType::tryFrom((string) $get('entry_type'))) {
-                            LeaveLedgerEntryType::Adjustment => 'Changes the balance. Use this to add leave or take it away, for example to correct a mistake.',
-                            LeaveLedgerEntryType::Expiry => 'Changes the balance. Takes away unused leave that has run out.',
-                            LeaveLedgerEntryType::Accrual => 'Does not change the balance. This is only a record of leave earned; the app works that out from the leave policy.',
-                            LeaveLedgerEntryType::Deduction => 'Does not change the balance. This is only a record of leave taken; the app works that out from approved requests.',
-                            LeaveLedgerEntryType::Reversal => 'Does not change the balance. This is only a record of cancelled leave being given back.',
-                            default => 'To change someone\'s balance, choose Adjustment.',
-                        }),
+                        ->helperText(fn (Get $get): string => ($get('entry_type') instanceof LeaveLedgerEntryType ? $get('entry_type') : LeaveLedgerEntryType::tryFrom((string) $get('entry_type'))) === LeaveLedgerEntryType::Expiry
+                            ? 'Takes away unused leave that has run out.'
+                            : 'Adds leave or takes it away, for example to correct a mistake.'),
                     TextInput::make('amount_minutes')
                         ->label('Amount')
                         ->numeric()
@@ -134,6 +147,11 @@ class LeaveLedgerEntryResource extends Resource
                 TextColumn::make('occurred_on')
                     ->date()
                     ->sortable(),
+                TextColumn::make('note')
+                    ->limit(40)
+                    ->tooltip(fn (LeaveLedgerEntry $record): ?string => $record->note)
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('leaveRequest.id')
                     ->label('Request #')
                     ->sortable()
@@ -177,6 +195,7 @@ class LeaveLedgerEntryResource extends Resource
                     Actions\DeleteBulkAction::make(),
                 ]),
             ])
+            ->checkIfRecordIsSelectableUsing(fn (LeaveLedgerEntry $record): bool => self::isChangeable($record))
             ->defaultSort('occurred_on', 'desc');
     }
 
