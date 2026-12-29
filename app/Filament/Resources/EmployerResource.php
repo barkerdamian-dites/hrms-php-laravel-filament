@@ -253,7 +253,11 @@ class EmployerResource extends Resource
                                                     ->searchable()
                                                     ->preload()
                                                     ->live()
-                                                    ->afterStateUpdated(fn ($set) => $set('department_id', null))
+                                                    ->afterStateUpdated(function (Get $get, Set $set, ?Employer $record): void {
+                                                        $set('department_id', null);
+                                                        $set('unit_id', null);
+                                                        static::fillDefaultManager($get, $set, $record);
+                                                    })
                                                     ->helperText('The Governor\'s Office or the ministry the employee works for.'),
                                                 Select::make('department_id')
                                                     ->native(false)
@@ -267,7 +271,17 @@ class EmployerResource extends Resource
                                                     ->preload()
                                                     ->disabled(fn ($get): bool => blank($get('ministry_id')))
                                                     ->placeholder('None: directly under the ministry')
-                                                    ->helperText(fn ($get): string => blank($get('ministry_id')) ? 'Choose the ministry first.' : 'Leave empty for posts directly under the ministry or the Governor\'s Office, e.g. a Permanent Secretary or Minister.'),
+                                                    ->helperText(fn ($get): string => blank($get('ministry_id')) ? 'Choose the ministry first.' : 'Leave empty for posts directly under the ministry or the Governor\'s Office, e.g. a Permanent Secretary or Minister.')
+                                                    ->live()
+                                                    ->afterStateUpdated(function (Get $get, Set $set, ?Employer $record): void {
+                                                        $set('unit_id', null);
+                                                        static::fillDefaultManager($get, $set, $record);
+                                                    }),
+                                                UnitResource::select()
+                                                    ->live()
+                                                    ->dehydratedWhenHidden()
+                                                    ->afterStateUpdated(fn (Get $get, Set $set, ?Employer $record) => static::fillDefaultManager($get, $set, $record))
+                                                    ->helperText('Leave empty for staff who work for the department as a whole.'),
                                                 Select::make('position_id')
                                                     ->native(false)
                                                     ->relationship('position', 'name')
@@ -282,9 +296,7 @@ class EmployerResource extends Resource
                                                             $set('salary_grade', $grade);
                                                         }
 
-                                                        if (! $get('manager_set_manually') && $default = static::defaultManagerFor($get, $record)) {
-                                                            $set('manager_id', $default->id);
-                                                        }
+                                                        static::fillDefaultManager($get, $set, $record);
                                                     })
                                                     ->createOptionForm(PositionResource::fields(withAccess: false)),
                                                 Group::make([
@@ -476,12 +488,20 @@ class EmployerResource extends Resource
             ]);
     }
 
-    /** The default manager for what is currently in the form: by position, department and ministry. */
+    private static function fillDefaultManager(Get $get, Set $set, ?Employer $record): void
+    {
+        if (! $get('manager_set_manually') && $default = static::defaultManagerFor($get, $record)) {
+            $set('manager_id', $default->id);
+        }
+    }
+
+    /** The default manager for what is currently in the form: by position, unit, department and ministry. */
     public static function defaultManagerFor(Get $get, ?Employer $record = null): ?Employer
     {
         $employee = (new Employer)->forceFill([
             'id' => $record?->id,
             'position_id' => $get('position_id'),
+            'unit_id' => $get('unit_id'),
             'department_id' => $get('department_id'),
             'ministry_id' => $get('ministry_id'),
         ]);
@@ -549,6 +569,8 @@ class EmployerResource extends Resource
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable()
                     ->toggleable(),
+                UnitResource::column()
+                    ->toggleable(),
                 TextColumn::make('position.name')
                     ->label('Position')
                     ->formatStateUsing(fn ($record) => $record->position?->getTranslation('name', 'en'))
@@ -602,6 +624,7 @@ class EmployerResource extends Resource
                     ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en').' — '.$record->ministry?->getTranslation('name', 'en'))
                     ->searchable()
                     ->preload(),
+                UnitResource::filter(),
                 SelectFilter::make('position_id')
                     ->label('Position')
                     ->relationship('position', 'name')
@@ -641,7 +664,7 @@ class EmployerResource extends Resource
                         ->label('Use default manager')
                         ->icon(Heroicon::ArrowPath)
                         ->requiresConfirmation()
-                        ->modalDescription('The selected employees will report to whoever holds the position their own position reports to, in their department or ministry, and follow it from now on. Where no default can be found, their current manager is kept.')
+                        ->modalDescription('The selected employees will report to the head of their unit, or whoever holds the position their own position reports to in their department or ministry, and follow it from now on. Where no default can be found, their current manager is kept.')
                         ->authorize(fn (): bool => Gate::allows('update', new Employer))
                         ->action(function (Collection $records): void {
                             $records->each(function (Employer $employee): void {

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -36,7 +37,7 @@ class EmployeeReport extends Page implements HasTable
         return $table
             ->query(
                 Employer::query()
-                    ->with(['department', 'position', 'ministry', 'employmentStatus', 'manager'])
+                    ->with(['department', 'unit', 'position', 'ministry', 'employmentStatus', 'manager'])
             )
             ->columns([
                 TextColumn::make('id')
@@ -58,6 +59,7 @@ class EmployeeReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable(),
+                UnitResource::column(),
                 TextColumn::make('position.name')
                     ->label('Position')
                     ->formatStateUsing(fn ($record) => $record->position?->getTranslation('name', 'en'))
@@ -93,6 +95,7 @@ class EmployeeReport extends Page implements HasTable
                     ->native(false)
                     ->searchable()
                     ->preload(),
+                UnitResource::filter(),
                 SelectFilter::make('position_id')
                     ->label('Position')
                     ->relationship('position', 'name')

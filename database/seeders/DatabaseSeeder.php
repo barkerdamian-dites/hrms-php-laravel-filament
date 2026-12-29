@@ -38,6 +38,7 @@ class DatabaseSeeder extends Seeder
             ApprovalWorkflowSeeder::class,
             HiringWorkflowSeeder::class,
             EmployerSeeder::class,
+            UnitSeeder::class,
             HolidaySeeder::class,
             PayrollSeeder::class,
             AttendanceSeeder::class,

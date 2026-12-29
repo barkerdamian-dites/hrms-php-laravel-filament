@@ -185,7 +185,7 @@ class LeavePolicyResource extends Resource
                             ->label('Final approval')
                             ->visible(fn (Get $get): bool => (bool) $get('requires_approval'))
                             ->options([
-                                LeavePolicy::FINAL_UNIT_HEAD => 'Head of unit',
+                                LeavePolicy::FINAL_UNIT_HEAD => 'Head of department',
                                 LeavePolicy::FINAL_ROLE => 'A role (e.g. HR)',
                                 LeavePolicy::FINAL_POSITION => 'A position (e.g. Permanent Secretary)',
                             ])
@@ -225,13 +225,21 @@ class LeavePolicyResource extends Resource
                                     ->placeholder('The employee\'s own ministry')
                                     ->options(fn (): array => Ministry::query()->hierarchyOrder()->get()->mapWithKeys(fn (Ministry $ministry): array => [$ministry->id => $ministry->displayName()])->all())
                                     ->live()
-                                    ->afterStateUpdated(fn (Set $set) => $set('final_department_id', null)),
+                                    ->afterStateUpdated(function (Set $set): void {
+                                        $set('final_department_id', null);
+                                        $set('final_unit_id', null);
+                                    }),
                                 Select::make('final_department_id')
                                     ->label('Department')
                                     ->native(false)
                                     ->placeholder('Whole ministry')
                                     ->visible(fn (Get $get): bool => filled($get('final_ministry_id')))
-                                    ->options(fn (Get $get): array => Department::where('ministry_id', $get('final_ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all()),
+                                    ->options(fn (Get $get): array => Department::where('ministry_id', $get('final_ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all())
+                                    ->live()
+                                    ->afterStateUpdated(fn (Set $set) => $set('final_unit_id', null)),
+                                UnitResource::select('final_unit_id', 'final_department_id')
+                                    ->placeholder('Whole department')
+                                    ->dehydratedWhenHidden(),
                             ]),
                     ]),
             ]);

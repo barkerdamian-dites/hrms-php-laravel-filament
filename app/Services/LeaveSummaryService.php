@@ -139,7 +139,7 @@ class LeaveSummaryService
     }
 
     /**
-     * Colleagues in the same unit (department, or ministry office) who are on leave or have asked for leave
+     * Colleagues in the same office (unit, department, or ministry office) who are on leave or have asked for leave
      * that overlaps the given dates.
      *
      * @return Collection<int, LeaveRequest>
@@ -157,7 +157,7 @@ class LeaveSummaryService
     }
 
     /**
-     * Who in the employee's unit is in the office today, away on leave, or not yet clocked in.
+     * Who in the employee's unit or department is in the office today, away on leave, or not yet clocked in.
      *
      * @return array{in: Collection<int, Employer>, away: Collection<int, Employer>, not_in: Collection<int, Employer>, unit: string}
      */
@@ -193,16 +193,16 @@ class LeaveSummaryService
             'in' => $in->values(),
             'away' => $away->values(),
             'not_in' => $notIn->values(),
-            'unit' => $employee->department?->getTranslation('name', 'en')
-                ?? ($employee->ministry ? $employee->ministry->getTranslation('name', 'en').' office' : 'Your team'),
+            'unit' => $employee->unit?->displayName() ?? $employee->workplace() ?? 'Your team',
         ];
     }
 
-    /** Active employees in the same department, or the same ministry office when there is no department. */
+    /** Active employees in the same unit, or else the same department, or else the same ministry office. */
     public function colleaguesQuery(Employer $employee, bool $includeSelf = false): Builder
     {
         return Employer::query()
             ->where('ministry_id', $employee->ministry_id)
+            ->when($employee->unit_id, fn (Builder $query) => $query->where('unit_id', $employee->unit_id))
             ->when($employee->department_id, fn (Builder $query) => $query->where('department_id', $employee->department_id))
             ->when(! $employee->department_id, fn (Builder $query) => $query->whereNull('department_id'))
             ->when(! $includeSelf, fn (Builder $query) => $query->whereKeyNot($employee->id))

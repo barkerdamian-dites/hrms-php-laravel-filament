@@ -5,7 +5,9 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\HasTranslatableFields;
 use App\Filament\Resources\DepartmentResource\Pages;
 use App\Models\Department;
+use App\Models\Employer;
 use App\Models\Ministry;
+use App\Services\DefaultManagerService;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Forms\Components\Select;
@@ -42,7 +44,8 @@ class DepartmentResource extends Resource
                     ->searchable()
                     ->preload()
                     ->required()
-                    ->helperText('Moving a department to another ministry also moves its employees.'),
+                    ->helperText('Moving a department to another ministry also moves its units and employees.'),
+                static::headSelect()->hiddenOn('create'),
                 static::translatableTabs('name', 'Department Name', required: true),
             ]);
     }
@@ -59,6 +62,14 @@ class DepartmentResource extends Resource
                     ->formatStateUsing(fn (Department $record): ?string => $record->ministry?->getTranslation('name', 'en'))
                     ->badge()
                     ->color(fn (Department $record): string => $record->ministry?->is_governor_office ? 'warning' : 'gray')
+                    ->sortable(),
+                TextColumn::make('head')
+                    ->label('Head')
+                    ->state(fn (Department $record): ?string => app(DefaultManagerService::class)->departmentHead($record)?->getTranslation('full_name', 'en'))
+                    ->placeholder('—'),
+                TextColumn::make('units_count')
+                    ->label('Units')
+                    ->counts('units')
                     ->sortable(),
                 TextColumn::make('employers_count')
                     ->label('Employees')
@@ -88,7 +99,7 @@ class DepartmentResource extends Resource
             ->recordActions([
                 Actions\EditAction::make(),
                 Actions\DeleteAction::make()
-                    ->visible(fn (Department $record): bool => ! $record->employers()->exists()),
+                    ->visible(fn (Department $record): bool => $record->isDeletable()),
             ])
             ->toolbarActions([
                 Actions\BulkActionGroup::make([
@@ -96,6 +107,28 @@ class DepartmentResource extends Resource
                 ]),
             ])
             ->defaultSort('ministry_id');
+    }
+
+    /** Choose the head by hand. Left empty, the head is worked out from the reporting lines and shown as a hint. */
+    public static function headSelect(?Department $department = null): Select
+    {
+        $automatic = fn (?Department $record): ?Employer => $record ? app(DefaultManagerService::class)->departmentHead($record->replicate(['head_employer_id'])->forceFill(['id' => $record->id])) : null;
+
+        return Select::make('head_employer_id')
+            ->label('Head of department')
+            ->native(false)
+            ->searchable()
+            ->placeholder(fn (?Department $record): string => ($person = $automatic($department ?? $record)) ? 'Automatic: '.UnitResource::personLabel($person) : 'Not clear from the reporting lines')
+            ->options(fn (?Department $record): array => Employer::query()
+                ->where('department_id', ($department ?? $record)?->id ?? 0)
+                ->whereNull('unit_id')
+                ->ableToManage()
+                ->with('position')
+                ->orderBy('full_name->en')
+                ->get()
+                ->mapWithKeys(fn (Employer $person): array => [$person->id => UnitResource::personLabel($person)])
+                ->all())
+            ->helperText('Heads of units report to this person. Leave empty to use whoever is at the top of the department\'s reporting lines.');
     }
 
     public static function getPages(): array

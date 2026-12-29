@@ -10,6 +10,7 @@ use App\Models\EmploymentAction;
 use App\Models\LeavePolicy;
 use App\Models\Ministry;
 use App\Models\Position;
+use App\Models\Unit;
 use App\Settings\LeaveApprovalSettings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -18,18 +19,22 @@ use Spatie\Permission\Models\Role;
 /**
  * Who approves an employee's leave, in order.
  *
- * A step is an array: ['type' => 'position', 'position_id', 'department_id', 'ministry_id'] (whoever holds that
- * position in that unit, or is acting in it), ['type' => 'employee', 'employer_id'] (that person, or whoever is
- * acting for them) or ['type' => 'role', 'role_id'] (any login with that role, e.g. HR).
+ * A step is an array: ['type' => 'position', 'position_id', 'unit_id', 'department_id', 'ministry_id'] (whoever holds
+ * that position there, or is acting in it), ['type' => 'unit_head', 'unit_id'] (whoever heads that unit, or is acting
+ * for them), ['type' => 'employee', 'employer_id'] (that person, or whoever is acting for them) or
+ * ['type' => 'role', 'role_id'] (any login with that role, e.g. HR).
  *
  * By default the chain follows the chain of command: the direct manager, then each manager above them who is still
- * in the employee's department (or ministry when they have no department), ending with the head of that unit.
+ * in the employee's department (or ministry when they have no department), ending with its head. Staff in a unit always
+ * go through the head of their unit and then the head of their department, even when their manager is someone else.
  * An employee's chain can be replaced with their own list of steps. The leave policy then adds its final approver
  * (or none), and when nobody can give the top approval the request goes to the fallback approver from settings.
  */
 class LeaveApprovalChain
 {
     public const TYPE_POSITION = 'position';
+
+    public const TYPE_UNIT_HEAD = 'unit_head';
 
     public const TYPE_EMPLOYEE = 'employee';
 
@@ -45,7 +50,7 @@ class LeaveApprovalChain
     /** Statuses whose holders cannot approve anything. */
     private const INACTIVE_STATUS_CODES = ['terminated', 'suspended'];
 
-    public function __construct(private LeaveApprovalSettings $settings) {}
+    public function __construct(private LeaveApprovalSettings $settings, private DefaultManagerService $managers) {}
 
     /**
      * The chain used for the employee: their own one when it has been changed, otherwise the default.
@@ -63,29 +68,38 @@ class LeaveApprovalChain
     }
 
     /**
-     * Managers up to the head of the employee's unit.
+     * Managers up to the head of the employee's department (or ministry when they have no department).
      *
      * @return array<int, array<string, mixed>>
      */
     public function defaultFor(Employer $employee): array
     {
-        $steps = [];
-        $seen = [$employee->id];
+        $people = collect();
         $manager = $employee->manager;
 
-        while ($manager && ! in_array($manager->id, $seen, true) && count($steps) < 10) {
-            $isDirectManager = $steps === [];
-
-            if (! $isDirectManager && ! $this->inSameUnit($employee, $manager)) {
+        while ($manager && $manager->id !== $employee->id && ! $people->contains('id', $manager->id) && $people->count() < 10) {
+            if ($people->isNotEmpty() && ! $this->inSameOffice($employee, $manager)) {
                 break;
             }
 
-            $steps[] = $this->stepForPerson($manager);
-            $seen[] = $manager->id;
+            $people->push($manager);
             $manager = $manager->manager;
         }
 
-        return $steps;
+        // The heads always take part, even when a manager chosen by hand would bypass them.
+        $departmentHead = $employee->unit_id ? $this->managers->departmentHeadFor($employee) : $this->managers->chosenDepartmentHead($employee);
+        $heads = collect([$employee->unit?->activeHead(), $departmentHead])
+            ->filter(fn (?Employer $head): bool => $head !== null && $head->id !== $employee->id && ! $people->contains('id', $head->id));
+
+        if ($heads->isNotEmpty()) {
+            $people = $people->concat($heads)->sortBy(fn (Employer $person): int => match (true) {
+                $employee->unit_id && $person->unit_id === $employee->unit_id => 0,
+                $person->department_id === $employee->department_id => 1,
+                default => 2,
+            });
+        }
+
+        return $people->map(fn (Employer $person): array => $this->stepForPerson($person))->values()->all();
     }
 
     /**
@@ -153,26 +167,33 @@ class LeaveApprovalChain
         return match ($step['type']) {
             self::TYPE_ROLE => (int) $step['role_id'] === (int) ($other['role_id'] ?? 0),
             self::TYPE_EMPLOYEE => (int) $step['employer_id'] === (int) ($other['employer_id'] ?? 0),
+            self::TYPE_UNIT_HEAD => (int) $step['unit_id'] === (int) ($other['unit_id'] ?? 0),
             default => (int) $step['position_id'] === (int) ($other['position_id'] ?? 0)
+                && (int) ($step['unit_id'] ?? 0) === (int) ($other['unit_id'] ?? 0)
                 && (int) ($step['department_id'] ?? 0) === (int) ($other['department_id'] ?? 0)
                 && (int) ($step['ministry_id'] ?? 0) === (int) ($other['ministry_id'] ?? 0),
         };
     }
 
     /**
-     * A step for this person's post: their position in their unit when they are its only holder there,
-     * otherwise the person themselves.
+     * A step for this person's post: head of their unit, or their position in their unit or department when they are
+     * its only holder there, otherwise the person themselves.
      *
      * @return array<string, mixed>
      */
     public function stepForPerson(Employer $person): array
     {
+        if ($person->unit_id && $person->unit?->activeHead()?->id === $person->id) {
+            return ['type' => self::TYPE_UNIT_HEAD, 'unit_id' => $person->unit_id];
+        }
+
         $positionId = $person->activeActing?->from_position_id ?? $person->position_id;
 
         if ($positionId) {
             $step = [
                 'type' => self::TYPE_POSITION,
                 'position_id' => $positionId,
+                'unit_id' => $person->unit_id,
                 'department_id' => $person->department_id,
                 'ministry_id' => $person->ministry_id,
             ];
@@ -186,7 +207,7 @@ class LeaveApprovalChain
     }
 
     /**
-     * The employees who can decide a position or employee step right now: the holders, plus anyone acting for them
+     * The employees who can decide a position, unit head or employee step right now: the holders, plus anyone acting for them
      * or acting in the position.
      *
      * @param  array<string, mixed>  $step
@@ -202,7 +223,7 @@ class LeaveApprovalChain
 
         $holders = $type === self::TYPE_POSITION
             ? $this->holdersOf($step)
-            : Employer::query()->whereKey($step['employer_id'] ?? 0)->whereDoesntHave('employmentStatus', fn ($query) => $query->whereIn('code', self::INACTIVE_STATUS_CODES))->get();
+            : Employer::query()->whereKey($this->personIdOf($step))->whereDoesntHave('employmentStatus', fn ($query) => $query->whereIn('code', self::INACTIVE_STATUS_CODES))->get();
 
         $acting = EmploymentAction::query()
             ->where('type', EmploymentActionType::Acting)
@@ -226,7 +247,8 @@ class LeaveApprovalChain
     }
 
     /**
-     * Holders of a position step's position in its unit (including anyone acting in it from within the unit).
+     * Holders of a position step's position in its unit, department or ministry (including anyone acting in it from
+     * within that office).
      *
      * @param  array<string, mixed>  $step
      * @return Collection<int, Employer>
@@ -235,11 +257,11 @@ class LeaveApprovalChain
     {
         return Employer::query()
             ->where('position_id', $step['position_id'] ?? 0)
-            ->when(
-                $step['department_id'] ?? null,
-                fn ($query, $departmentId) => $query->where('department_id', $departmentId),
-                fn ($query) => $query->where('ministry_id', $step['ministry_id'] ?? 0),
-            )
+            ->where(match (true) {
+                filled($step['unit_id'] ?? null) => ['unit_id' => $step['unit_id']],
+                filled($step['department_id'] ?? null) => ['department_id' => $step['department_id']],
+                default => ['ministry_id' => $step['ministry_id'] ?? 0],
+            })
             ->whereDoesntHave('employmentStatus', fn ($query) => $query->whereIn('code', self::INACTIVE_STATUS_CODES))
             ->get();
     }
@@ -279,11 +301,22 @@ class LeaveApprovalChain
             ];
         }
 
-        $person = Employer::with(['position', 'department', 'ministry'])->find($step['employer_id'] ?? 0);
+        if ($type === self::TYPE_UNIT_HEAD) {
+            $unit = Unit::with('department')->find($step['unit_id'] ?? 0);
+
+            return [
+                'title' => $unit ? 'Head of '.$unit->displayName() : 'Unit no longer exists',
+                'unit' => $unit?->department?->displayName(),
+                'people' => $people,
+                'missing' => $people === [],
+            ];
+        }
+
+        $person = Employer::with(['position', 'unit', 'department', 'ministry'])->find($step['employer_id'] ?? 0);
 
         return [
             'title' => $person?->getTranslation('full_name', 'en') ?? 'Employee no longer exists',
-            'unit' => collect([$person?->position?->getTranslation('name', 'en'), $person?->department?->displayName() ?? $person?->ministry?->displayName()])->filter()->implode(' · ') ?: null,
+            'unit' => collect([$person?->position?->getTranslation('name', 'en'), $person?->workplace()])->filter()->implode(' · ') ?: null,
             'people' => array_values(array_filter($people, fn (string $name): bool => str_ends_with($name, '(acting)'))),
             'missing' => $people === [],
         ];
@@ -297,6 +330,12 @@ class LeaveApprovalChain
     /** @param  array<string, mixed>  $step */
     private function unitName(array $step): ?string
     {
+        if ($step['unit_id'] ?? null) {
+            $unit = Unit::with('department')->find($step['unit_id']);
+
+            return $unit ? $unit->displayName().' · '.$unit->department->displayName() : null;
+        }
+
         if ($step['department_id'] ?? null) {
             return Department::find($step['department_id'])?->displayName();
         }
@@ -310,6 +349,18 @@ class LeaveApprovalChain
         return $step['ministry_id'] ?? Department::find($step['department_id'] ?? 0)?->ministry_id;
     }
 
+    /**
+     * The one person a unit head or employee step names.
+     *
+     * @param  array<string, mixed>  $step
+     */
+    private function personIdOf(array $step): int
+    {
+        return (int) (($step['type'] ?? null) === self::TYPE_UNIT_HEAD
+            ? Unit::whereKey($step['unit_id'] ?? 0)->value('head_employer_id')
+            : $step['employer_id'] ?? 0);
+    }
+
     /** @param  array<string, mixed>  $step */
     private function isActingFor(Employer $person, array $step): bool
     {
@@ -319,13 +370,13 @@ class LeaveApprovalChain
             return false;
         }
 
-        return ($step['type'] ?? null) === self::TYPE_EMPLOYEE
-            ? $acting->acting_for_employer_id === ($step['employer_id'] ?? null)
+        return in_array($step['type'] ?? null, [self::TYPE_EMPLOYEE, self::TYPE_UNIT_HEAD], true)
+            ? $acting->acting_for_employer_id === $this->personIdOf($step)
             : $acting->to_position_id === ($step['position_id'] ?? null);
     }
 
     /** The manager is in the employee's department, or their ministry when the employee has no department. */
-    private function inSameUnit(Employer $employee, Employer $manager): bool
+    private function inSameOffice(Employer $employee, Employer $manager): bool
     {
         return $employee->department_id
             ? $manager->department_id === $employee->department_id

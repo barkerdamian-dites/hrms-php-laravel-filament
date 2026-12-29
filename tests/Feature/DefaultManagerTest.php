@@ -119,7 +119,7 @@ it('feeds the default manager into the leave approval chain', function () {
     $deputy = staffMember('Dee Deputy', $this->deputy, $this->works);
 
     expect(app(LeaveApprovalChain::class)->for($deputy->fresh()))->toBe([
-        ['type' => 'position', 'position_id' => $this->director->id, 'department_id' => $this->works->id, 'ministry_id' => $this->ministry->id],
+        ['type' => 'position', 'position_id' => $this->director->id, 'unit_id' => null, 'department_id' => $this->works->id, 'ministry_id' => $this->ministry->id],
     ])->and($ps->id)->toBeInt();
 });
 

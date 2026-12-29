@@ -44,7 +44,7 @@ class LeaveApprovalSettingsPage extends SettingsPage
         return $schema
             ->components([
                 Section::make('When nobody can approve')
-                    ->description('Each employee\'s leave goes through their own chain (managers up to the head of their department or ministry), then the final approver set on each leave policy. If nobody can give the top approval (the head\'s post is vacant with nobody acting, nobody has the final role, or the employee has no manager), the request goes to this approver instead of being approved automatically.')
+                    ->description('Each employee\'s leave goes through their own chain (the head of their unit if they are in one, then managers up to the head of their department or ministry), then the final approver set on each leave policy. If nobody can give the top approval (the head\'s post is vacant with nobody acting, nobody has the final role, or the employee has no manager), the request goes to this approver instead of being approved automatically.')
                     ->columns(2)
                     ->columnSpanFull()
                     ->schema([

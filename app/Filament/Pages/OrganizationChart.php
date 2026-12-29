@@ -3,22 +3,27 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Resources\DepartmentResource;
+use App\Filament\Resources\UnitResource;
 use App\Models\Department;
 use App\Models\Employer;
 use App\Models\Ministry;
+use App\Models\Unit;
+use App\Services\DefaultManagerService;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 /**
- * Visual editor for the government structure: Governor's Office → Ministries → Departments.
+ * Visual editor for the government structure: Governor's Office → Ministries → Departments → Units.
  */
 class OrganizationChart extends Page
 {
@@ -39,7 +44,7 @@ class OrganizationChart extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Governor\'s Office → Ministries → Departments. Staff directly under a ministry (e.g. a Permanent Secretary) are shown in its Ministry office box. Click a name to see its employee chart; drag a department onto another ministry to move it.';
+        return 'Governor\'s Office → Ministries → Departments → Units. Staff directly under a ministry (e.g. a Permanent Secretary) are shown in its Ministry office box. Click a name to see its employee chart; drag a department onto another ministry to move it.';
     }
 
     /**
@@ -50,13 +55,14 @@ class OrganizationChart extends Page
         $units = Ministry::query()
             ->hierarchyOrder()
             ->withCount('employers')
-            ->with(['departments' => fn ($query) => $query->withCount('employers')->orderBy('name->en')])
+            ->with(['departments' => fn ($query) => $query->withCount('employers')->with(['head', 'units' => fn ($query) => $query->withCount('employers')->with('head')->orderBy('name->en')])->orderBy('name->en')])
             ->get();
 
         $governorOffice = $units->firstWhere('is_governor_office', true);
 
         return [
             'governorOffice' => $governorOffice,
+            'departmentHeads' => $units->flatMap->departments->mapWithKeys(fn (Department $department): array => [$department->id => app(DefaultManagerService::class)->departmentHead($department)]),
             'ministryStaff' => Employer::query()
                 ->whereNull('department_id')
                 ->whereIn('ministry_id', $units->modelKeys())
@@ -68,6 +74,7 @@ class OrganizationChart extends Page
             'totals' => [
                 'ministries' => $units->where('is_governor_office', false)->count(),
                 'departments' => $units->sum(fn (Ministry $unit): int => $unit->departments->count()),
+                'units' => $units->sum(fn (Ministry $unit): int => $unit->departments->sum(fn (Department $department): int => $department->units->count())),
                 'employees' => $units->sum('employers_count'),
             ],
             'can' => [
@@ -77,6 +84,9 @@ class OrganizationChart extends Page
                 'createDepartment' => Gate::allows('create', Department::class),
                 'updateDepartment' => Gate::allows('update', new Department),
                 'deleteDepartment' => Gate::allows('delete', new Department),
+                'createUnit' => Gate::allows('create', Unit::class),
+                'updateUnit' => Gate::allows('update', new Unit),
+                'deleteUnit' => Gate::allows('delete', new Unit),
             ],
         ];
     }
@@ -175,20 +185,22 @@ class OrganizationChart extends Page
             ->fillForm(fn (array $arguments): array => [
                 'ministry_id' => $this->findDepartment($arguments)->ministry_id,
                 'name' => $this->findDepartment($arguments)->getTranslations('name'),
+                'head_employer_id' => $this->findDepartment($arguments)->head_employer_id,
             ])
-            ->schema([
+            ->schema(fn (array $arguments): array => [
                 Select::make('ministry_id')
                     ->label('Ministry / Office')
                     ->native(false)
                     ->options(fn (): array => $this->unitOptions())
                     ->required()
-                    ->helperText('Changing this moves the department and its employees.'),
+                    ->helperText('Changing this moves the department with its units and employees.'),
+                DepartmentResource::headSelect($this->findDepartment($arguments)),
                 static::translatableTabs('name', 'Department Name', required: true),
             ])
             ->action(function (array $data, array $arguments): void {
                 $department = $this->findDepartment($arguments);
 
-                $department->update(['name' => $data['name']]);
+                $department->update(['name' => $data['name'], 'head_employer_id' => $data['head_employer_id'] ?? null]);
                 $department->moveToMinistry(Ministry::findOrFail($data['ministry_id']));
 
                 Notification::make()->title('Saved')->success()->send();
@@ -207,10 +219,10 @@ class OrganizationChart extends Page
             ->action(function (array $arguments): void {
                 $department = $this->findDepartment($arguments);
 
-                if ($department->employers()->exists()) {
+                if (! $department->isDeletable()) {
                     Notification::make()
                         ->title('This department cannot be deleted')
-                        ->body('It still has employees. Move them to another department first.')
+                        ->body('It still has units or employees. Move or remove them first.')
                         ->danger()
                         ->send();
 
@@ -245,6 +257,90 @@ class OrganizationChart extends Page
 
                 Notification::make()->title("{$department->displayName()} moved")->success()->send();
             });
+    }
+
+    public function createUnitAction(): Action
+    {
+        return Action::make('createUnit')
+            ->modalHeading(fn (array $arguments): string => 'Add a unit to '.$this->findDepartment($arguments)->displayName())
+            ->modalSubmitActionLabel('Add unit')
+            ->authorize(fn (): bool => Gate::allows('create', Unit::class))
+            ->schema(fn (array $arguments): array => [
+                static::translatableTabs('name', 'Unit Name', required: true),
+                UnitResource::headSelect(fn (): int => (int) $arguments['department']),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                $unit = $this->findDepartment($arguments)->units()->create($data);
+
+                Notification::make()->title("{$unit->displayName()} added")->success()->send();
+            });
+    }
+
+    public function editUnitAction(): Action
+    {
+        return Action::make('editUnit')
+            ->modalHeading(fn (array $arguments): string => 'Edit '.$this->findUnit($arguments)->displayName())
+            ->modalSubmitActionLabel('Save')
+            ->authorize(fn (array $arguments): bool => Gate::allows('update', $this->findUnit($arguments)))
+            ->fillForm(fn (array $arguments): array => [
+                'department_id' => $this->findUnit($arguments)->department_id,
+                'name' => $this->findUnit($arguments)->getTranslations('name'),
+                'head_employer_id' => $this->findUnit($arguments)->head_employer_id,
+            ])
+            ->schema(fn (array $arguments): array => [
+                Select::make('department_id')
+                    ->label('Department')
+                    ->native(false)
+                    ->searchable()
+                    ->options(fn (): array => UnitResource::departmentOptions())
+                    ->required()
+                    ->live()
+                    ->helperText('Changing this moves the unit and its employees.'),
+                UnitResource::headSelect(fn (Get $get): ?int => $get('department_id') ? (int) $get('department_id') : null, $this->findUnit($arguments)),
+                static::translatableTabs('name', 'Unit Name', required: true),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                $unit = $this->findUnit($arguments);
+
+                $unit->moveToDepartment(Department::findOrFail($data['department_id']));
+                $unit->update(['name' => $data['name'], 'head_employer_id' => $data['head_employer_id'] ?? null]);
+
+                Notification::make()->title('Saved')->success()->send();
+            });
+    }
+
+    public function deleteUnitAction(): Action
+    {
+        return Action::make('deleteUnit')
+            ->requiresConfirmation()
+            ->color('danger')
+            ->modalHeading(fn (array $arguments): string => 'Delete '.$this->findUnit($arguments)->displayName().'?')
+            ->modalDescription('This cannot be undone.')
+            ->modalSubmitActionLabel('Delete')
+            ->authorize(fn (array $arguments): bool => Gate::allows('delete', $this->findUnit($arguments)))
+            ->action(function (array $arguments): void {
+                $unit = $this->findUnit($arguments);
+
+                if (! $unit->isDeletable()) {
+                    Notification::make()
+                        ->title('This unit cannot be deleted')
+                        ->body('It still has employees. Move them out of the unit first.')
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                $unit->delete();
+
+                Notification::make()->title('Unit deleted')->success()->send();
+            });
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function findUnit(array $arguments): Unit
+    {
+        return Unit::with('department')->findOrFail($arguments['unit'] ?? null);
     }
 
     /** @param  array<string, mixed>  $arguments */

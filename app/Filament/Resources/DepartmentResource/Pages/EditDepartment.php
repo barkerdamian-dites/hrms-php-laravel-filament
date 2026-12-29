@@ -17,7 +17,7 @@ class EditDepartment extends EditRecord
     {
         return [
             Actions\DeleteAction::make()
-                ->visible(fn (Department $record): bool => ! $record->employers()->exists()),
+                ->visible(fn (Department $record): bool => $record->isDeletable()),
         ];
     }
 

@@ -8,9 +8,10 @@
      *     fallback: ?string,
      * } $chain
      */
-    $typeLabels = ['position' => 'Position', 'employee' => 'Person', 'role' => 'Role'];
+    $typeLabels = ['position' => 'Position', 'unit_head' => 'Unit head', 'employee' => 'Person', 'role' => 'Role'];
     $typeClasses = [
         'position' => 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/30',
+        'unit_head' => 'bg-teal-50 text-teal-700 ring-teal-600/20 dark:bg-teal-400/10 dark:text-teal-300 dark:ring-teal-400/30',
         'employee' => 'bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/30',
         'role' => 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30',
     ];
@@ -54,7 +55,7 @@
                     @if ($step['missing'])
                         <span class="text-xs font-medium text-danger-600 dark:text-danger-400">Nobody can approve this step right now; it is skipped.</span>
                     @elseif ($step['type'] !== 'role' && $step['people'] !== [])
-                        <span class="text-xs text-gray-700 dark:text-gray-300">{{ $step['type'] === 'position' ? 'Now: ' : 'Covered by: ' }}{{ implode(', ', $step['people']) }}</span>
+                        <span class="text-xs text-gray-700 dark:text-gray-300">{{ $step['type'] !== 'employee' ? 'Now: ' : 'Covered by: ' }}{{ implode(', ', $step['people']) }}</span>
                     @endif
                 </div>
             </li>

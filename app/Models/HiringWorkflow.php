@@ -16,7 +16,7 @@ use Spatie\Activitylog\Support\LogOptions;
  *
  * Each stage is an array: name, applicant_status (what the applicant sees while it waits), is_shortlisted (reaching it
  * opens the personal details form and asks for the required documents) and an approver as used by
- * LeaveApprovalChain: type "position" (position_id, ministry_id, department_id), "employee" (employer_id) or "role"
+ * LeaveApprovalChain: type "position" (position_id, ministry_id, department_id, unit_id), "employee" (employer_id) or "role"
  * (role_id). A position stage without a ministry means that position in the job opening's own ministry.
  */
 class HiringWorkflow extends Model

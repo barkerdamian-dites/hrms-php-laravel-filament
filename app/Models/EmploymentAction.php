@@ -36,6 +36,7 @@ class EmploymentAction extends Model
         'reason',
         'to_ministry_id',
         'to_department_id',
+        'to_unit_id',
         'to_position_id',
         'acting_for_employer_id',
         'salary_structure_id',
@@ -46,6 +47,7 @@ class EmploymentAction extends Model
         'salary_step',
         'from_ministry_id',
         'from_department_id',
+        'from_unit_id',
         'from_position_id',
         'from_employment_status_id',
         'previous_compensation_id',
@@ -97,6 +99,11 @@ class EmploymentAction extends Model
         return $this->belongsTo(Department::class, 'to_department_id');
     }
 
+    public function toUnit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class, 'to_unit_id');
+    }
+
     public function toPosition(): BelongsTo
     {
         return $this->belongsTo(Position::class, 'to_position_id');
@@ -116,6 +123,11 @@ class EmploymentAction extends Model
     public function fromDepartment(): BelongsTo
     {
         return $this->belongsTo(Department::class, 'from_department_id');
+    }
+
+    public function fromUnit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class, 'from_unit_id');
     }
 
     public function fromPosition(): BelongsTo

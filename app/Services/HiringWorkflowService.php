@@ -36,7 +36,7 @@ class HiringWorkflowService
         DB::transaction(function () use ($applicant, $opening, $workflow): void {
             foreach (array_values($workflow->steps) as $index => $step) {
                 $applicant->approvals()->create([
-                    ...collect($this->withMinistry($step, $opening->ministry_id))->only(['name', 'applicant_status', 'position_id', 'ministry_id', 'department_id', 'employer_id', 'role_id'])->all(),
+                    ...collect($this->withMinistry($step, $opening->ministry_id))->only(['name', 'applicant_status', 'position_id', 'ministry_id', 'department_id', 'unit_id', 'employer_id', 'role_id'])->all(),
                     'is_shortlisted' => (bool) ($step['is_shortlisted'] ?? false),
                     'approver_type' => $step['type'],
                     'step' => $index + 1,
@@ -246,7 +246,7 @@ class HiringWorkflowService
     private function withMinistry(array $step, ?int $ministryId): array
     {
         return ($step['type'] ?? null) === LeaveApprovalChain::TYPE_POSITION && blank($step['ministry_id'] ?? null)
-            ? [...$step, 'ministry_id' => $ministryId, 'department_id' => null]
+            ? [...$step, 'ministry_id' => $ministryId, 'department_id' => null, 'unit_id' => null]
             : $step;
     }
 

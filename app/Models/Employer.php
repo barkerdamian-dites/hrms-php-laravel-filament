@@ -7,6 +7,7 @@ use App\Enums\EmploymentActionType;
 use App\Enums\Gender;
 use App\Enums\MaritalStatus;
 use App\Enums\PayBasis;
+use App\Models\Concerns\BelongsToUnit;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use App\Services\DefaultManagerService;
@@ -15,6 +16,8 @@ use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -24,6 +27,7 @@ use Spatie\Translatable\HasTranslations;
 
 class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasName
 {
+    use BelongsToUnit;
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
     use HasTranslations;
@@ -49,6 +53,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'marital_status',
         'emergency_contact',
         'department_id',
+        'unit_id',
         'position_id',
         'manager_id',
         'manager_set_manually',
@@ -140,10 +145,45 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         return $this->hasMany(EmploymentAction::class);
     }
 
+    /** Still working, so they can manage others: not suspended, left or yet to start. */
+    #[Scope]
+    protected function ableToManage(Builder $query): void
+    {
+        $query->whereDoesntHave('employmentStatus', fn (Builder $query) => $query->whereIn('code', DefaultManagerService::INACTIVE_STATUS_CODES));
+    }
+
+    /** Where they work, smallest part first, e.g. "Payroll · Finance" or "Ministry of Health office". */
+    public function workplace(): ?string
+    {
+        if ($this->department) {
+            return implode(' · ', array_filter([$this->unit?->displayName(), $this->department->displayName()]));
+        }
+
+        return match (true) {
+            $this->ministry === null => null,
+            $this->ministry->is_governor_office => $this->ministry->displayName(),
+            default => $this->ministry->displayName().' office',
+        };
+    }
+
     protected static function booted(): void
     {
+        // Someone who moves away no longer heads the unit or department they left.
         static::saved(function (Employer $employer): void {
-            if (! $employer->wasRecentlyCreated && ! $employer->wasChanged(['position_id', 'department_id', 'ministry_id', 'employment_status_id', 'manager_id', 'manager_set_manually'])) {
+            if ($employer->wasRecentlyCreated || ! $employer->wasChanged(['unit_id', 'department_id'])) {
+                return;
+            }
+
+            Unit::query()->where('head_employer_id', $employer->id)->where('id', '!=', $employer->unit_id ?? 0)
+                ->get()->each(fn (Unit $unit) => $unit->update(['head_employer_id' => null]));
+
+            Department::query()->where('head_employer_id', $employer->id)
+                ->when($employer->unit_id === null, fn (Builder $query) => $query->where('id', '!=', $employer->department_id ?? 0))
+                ->get()->each(fn (Department $department) => $department->update(['head_employer_id' => null]));
+        });
+
+        static::saved(function (Employer $employer): void {
+            if (! $employer->wasRecentlyCreated && ! $employer->wasChanged(['position_id', 'unit_id', 'department_id', 'ministry_id', 'employment_status_id', 'manager_id', 'manager_set_manually'])) {
                 return;
             }
 
@@ -151,7 +191,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
             $managers->sync($employer);
 
             // Others may report to this post: re-check everyone following a default in the ministries involved.
-            if ($employer->wasRecentlyCreated || $employer->wasChanged(['position_id', 'department_id', 'ministry_id', 'employment_status_id'])) {
+            if ($employer->wasRecentlyCreated || $employer->wasChanged(['position_id', 'unit_id', 'department_id', 'ministry_id', 'employment_status_id'])) {
                 $managers->syncMinistries([$employer->ministry_id, $employer->getOriginal('ministry_id')]);
             }
         });

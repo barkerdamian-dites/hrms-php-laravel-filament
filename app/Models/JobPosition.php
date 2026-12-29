@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ApplicationQuestionType;
 use App\Enums\EmploymentType;
 use App\Enums\JobPositionStatus;
+use App\Models\Concerns\BelongsToUnit;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Database\Factories\JobPositionFactory;
@@ -20,6 +21,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class JobPosition extends Model
 {
+    use BelongsToUnit;
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
 
@@ -35,6 +37,7 @@ class JobPosition extends Model
         'ministry_id',
         'hiring_workflow_id',
         'department_id',
+        'unit_id',
         'position_id',
         'location',
         'employment_type',

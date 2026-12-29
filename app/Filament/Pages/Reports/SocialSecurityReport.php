@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
 use App\Models\EmployerCompensation;
 use App\Models\SocialSecurityRule;
@@ -42,6 +43,7 @@ class SocialSecurityReport extends Page implements HasTable
                     ->whereHas('compensations', fn (Builder $q) => $q->running())
                     ->with([
                         'department',
+                        'unit',
                         'ministry',
                         'compensations' => fn ($q) => $q->running(),
                     ])
@@ -59,6 +61,7 @@ class SocialSecurityReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable(),
+                UnitResource::column(),
                 TextColumn::make('ministry.name')
                     ->label('Ministry')
                     ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
@@ -113,6 +116,7 @@ class SocialSecurityReport extends Page implements HasTable
                     ->native(false)
                     ->searchable()
                     ->preload(),
+                UnitResource::filter(),
             ])
             ->defaultSort('id');
     }

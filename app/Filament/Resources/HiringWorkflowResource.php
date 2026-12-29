@@ -158,13 +158,20 @@ class HiringWorkflowResource extends Resource
                         ->searchable()
                         ->options(fn (): array => static::ministryOptions())
                         ->live()
-                        ->afterStateUpdated(fn (Set $set) => $set('department_id', null)),
+                        ->afterStateUpdated(function (Set $set): void {
+                            $set('department_id', null);
+                            $set('unit_id', null);
+                        }),
                     Select::make('department_id')
                         ->label('Department')
                         ->placeholder('Whole ministry')
                         ->native(false)
                         ->visible(fn (Get $get): bool => filled($get('ministry_id')))
                         ->options(fn (Get $get): array => Department::where('ministry_id', $get('ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all())
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('unit_id', null)),
+                    UnitResource::select()
+                        ->placeholder('Whole department')
                         ->live(),
                 ]),
             Select::make('employer_id')

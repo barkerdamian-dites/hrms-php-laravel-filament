@@ -40,7 +40,7 @@ it('loads every admin page', function () {
 
     foreach ($panel->getPages() as $page) {
         if ($page === TeamChart::class) {
-            continue; // Needs a ministry or department; covered in EmploymentActionUiTest.
+            continue; // Needs a ministry, department or unit; covered in EmploymentActionUiTest.
         }
 
         $this->get($page::getUrl())->assertOk();

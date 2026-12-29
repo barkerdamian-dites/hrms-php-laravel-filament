@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Enums\SalaryItemType;
+use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
 use App\Models\EmployerCompensation;
 use App\Models\SocialSecurityRule;
@@ -44,6 +45,7 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->whereHas('compensations', fn (Builder $q) => $q->running())
                     ->with([
                         'department',
+                        'unit',
                         'ministry',
                         'position.allowances.allowance',
                         'allowances.allowance',
@@ -65,6 +67,7 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable(),
+                UnitResource::column(),
                 TextColumn::make('ministry.name')
                     ->label('Ministry')
                     ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
@@ -129,6 +132,7 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->native(false)
                     ->searchable()
                     ->preload(),
+                UnitResource::filter(),
             ])
             ->defaultSort('id');
     }

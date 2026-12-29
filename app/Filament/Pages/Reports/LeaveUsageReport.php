@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Enums\LeaveRequestStatus;
+use App\Filament\Resources\UnitResource;
 use App\Models\LeaveRequest;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -40,7 +41,7 @@ class LeaveUsageReport extends Page implements HasTable
         return $table
             ->query(
                 LeaveRequest::query()
-                    ->with(['employer', 'employer.department', 'ministry', 'leaveType', 'approvals.actionByUser'])
+                    ->with(['employer', 'employer.department', 'employer.unit', 'ministry', 'leaveType', 'approvals.actionByUser'])
             )
             ->columns([
                 TextColumn::make('id')
@@ -55,6 +56,7 @@ class LeaveUsageReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->employer?->department?->getTranslation('name', 'en'))
                     ->sortable(),
+                UnitResource::column('employer.unit.name'),
                 TextColumn::make('ministry.name')
                     ->label('Ministry')
                     ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))

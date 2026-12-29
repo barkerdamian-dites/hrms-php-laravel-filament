@@ -64,7 +64,7 @@ class UserSeeder extends Seeder
             'JobPosition', 'Applicant',
         ];
 
-        $hrReadOnly = ['Department', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow', 'HiringWorkflow', 'SalaryScale', 'Allowance'];
+        $hrReadOnly = ['Department', 'Unit', 'Position', 'Ministry', 'EmploymentStatus', 'Activity', 'ApprovalWorkflow', 'HiringWorkflow', 'SalaryScale', 'Allowance'];
 
         $hrPermissions = [];
 

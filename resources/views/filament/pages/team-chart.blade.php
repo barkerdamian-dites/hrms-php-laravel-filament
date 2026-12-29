@@ -70,15 +70,27 @@
             @endphp
             <div class="flex flex-wrap items-center gap-2 text-sm">
                 <span class="text-gray-500 dark:text-gray-400">Show:</span>
-                <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $unit->id]) }}" wire:navigate class="{{ $pill }} {{ $office ? $idle : $current }}">Whole {{ $unit->is_governor_office ? 'office' : 'ministry' }}</a>
+                <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $place->id]) }}" wire:navigate class="{{ $pill }} {{ $office ? $idle : $current }}">Whole {{ $place->is_governor_office ? 'office' : 'ministry' }}</a>
                 @if ($officeCount > 0)
-                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $unit->id, 'office' => 1]) }}" wire:navigate class="{{ $pill }} {{ $office ? $current : $idle }}">
-                        {{ $unit->is_governor_office ? 'Governor\'s Office staff' : 'Ministry office' }} <span @class(['text-gray-400' => ! $office, 'text-primary-100' => $office])>· {{ $officeCount }}</span>
+                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['ministry' => $place->id, 'office' => 1]) }}" wire:navigate class="{{ $pill }} {{ $office ? $current : $idle }}">
+                        {{ $place->is_governor_office ? 'Governor\'s Office staff' : 'Ministry office' }} <span @class(['text-gray-400' => ! $office, 'text-primary-100' => $office])>· {{ $officeCount }}</span>
                     </a>
                 @endif
                 @foreach ($departments as $dept)
                     <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['department' => $dept->id]) }}" wire:navigate class="{{ $pill }} {{ $idle }}">
                         {{ $dept->displayName() }} <span class="text-gray-400">· {{ $dept->employers_count }}</span>
+                    </a>
+                @endforeach
+            </div>
+        @endif
+
+        @if ($units->isNotEmpty())
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+                <span class="text-gray-500 dark:text-gray-400">Show:</span>
+                <span class="rounded-full bg-primary-600 px-3 py-1 text-xs font-medium text-white ring-1 ring-primary-600">Whole department</span>
+                @foreach ($units as $departmentUnit)
+                    <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['unit' => $departmentUnit->id]) }}" wire:navigate class="rounded-full bg-white px-3 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-950/10 transition hover:bg-primary-50 hover:text-primary-700 hover:ring-primary-400 dark:bg-gray-900 dark:text-gray-200 dark:ring-white/10 dark:hover:bg-primary-500/10">
+                        {{ $departmentUnit->displayName() }} <span class="text-gray-400">· {{ $departmentUnit->employers_count }}</span>
                     </a>
                 @endforeach
             </div>
@@ -92,7 +104,7 @@
             @if ($roots->isEmpty())
                 <div class="py-12 text-center text-sm text-gray-500 dark:text-gray-400">
                     <x-filament::icon icon="heroicon-o-user-group" class="mx-auto mb-2 size-8 text-gray-400" />
-                    No employees in this {{ $isDepartment ? 'department' : 'ministry' }} yet.
+                    No employees in this {{ $isUnit ? 'unit' : ($isDepartment ? 'department' : 'ministry') }} yet.
                 </div>
             @else
                 <div class="org-zoom mx-auto w-max" x-bind:style="{ zoom: zoom }">
@@ -109,10 +121,10 @@
                                 class="org-node w-80 rounded-2xl bg-gradient-to-b from-primary-50 to-white p-4 text-center shadow-md ring-2 ring-primary-400/60 dark:from-primary-500/10 dark:to-gray-900 dark:ring-primary-400/40"
                             >
                                 <div class="mx-auto mb-2 flex size-9 items-center justify-center rounded-full bg-primary-500/15 text-primary-600 dark:text-primary-400">
-                                    <x-filament::icon :icon="$isDepartment ? 'heroicon-m-rectangle-group' : ($unit->is_governor_office ? 'heroicon-m-star' : 'heroicon-m-building-library')" class="size-5" />
+                                    <x-filament::icon :icon="$isUnit ? 'heroicon-m-rectangle-stack' : ($isDepartment ? 'heroicon-m-rectangle-group' : ($place->is_governor_office ? 'heroicon-m-star' : 'heroicon-m-building-library'))" class="size-5" />
                                 </div>
-                                <p class="text-[11px] font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-400">{{ $isDepartment ? 'Department' : ($unit->is_governor_office ? 'Governor\'s Office' : 'Ministry') }}</p>
-                                <h2 class="mt-1 font-semibold text-gray-950 dark:text-white">{{ $unit->displayName() }}</h2>
+                                <p class="text-[11px] font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-400">{{ $isUnit ? 'Unit' : ($isDepartment ? 'Department' : ($place->is_governor_office ? 'Governor\'s Office' : 'Ministry')) }}</p>
+                                <h2 class="mt-1 font-semibold text-gray-950 dark:text-white">{{ $place->displayName() }}</h2>
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" x-show="! dragging">{{ $roots->count() }} at the top of the reporting line</p>
                                 <p class="mt-1 text-xs font-medium text-primary-600 dark:text-primary-400" x-show="dragging" x-cloak>Drop here to remove their manager</p>
                             </div>

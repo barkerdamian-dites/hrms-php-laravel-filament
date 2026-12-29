@@ -43,9 +43,13 @@
         <span class="min-w-0 flex-1">
             <span class="block font-semibold leading-snug text-gray-950 [overflow-wrap:anywhere] group-hover:text-primary-600 dark:text-white dark:group-hover:text-primary-400">{{ $name }}</span>
             <span class="block text-xs leading-snug text-gray-600 dark:text-gray-300">{{ $position ?? 'No position' }}</span>
-            @unless ($isDepartment)
-                <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ $employee->department?->displayName() ?? ($employee->ministry?->is_governor_office ? 'Governor\'s Office' : 'Ministry office') }}</span>
-            @endunless
+            @if ($isDepartment)
+                @if ($employee->unit)
+                    <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ $employee->unit->displayName() }}</span>
+                @endif
+            @elseif (! $isUnit)
+                <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ $employee->department ? $employee->workplace() : ($employee->ministry?->is_governor_office ? 'Governor\'s Office' : 'Ministry office') }}</span>
+            @endif
         </span>
     </a>
 

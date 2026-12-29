@@ -68,7 +68,7 @@ enum EmploymentActionType: string implements HasColor, HasIcon, HasLabel
             self::Acting => 'Temporarily act in another position, usually on a higher salary, until the end date. The original position and salary are restored automatically.',
             self::Promotion => 'Move to a higher position with a new salary from the start date.',
             self::Demotion => 'Move to a lower position with a new salary from the start date.',
-            self::Transfer => 'Move to another ministry or department, optionally with a new position and salary.',
+            self::Transfer => 'Move to another ministry, department or unit, optionally with a new position and salary.',
             self::Suspension => 'Suspend the employee for a period on full, partial or no pay. Status and pay are restored when it ends.',
             self::Termination => 'End employment on the given date. Pay stops after that date.',
         };

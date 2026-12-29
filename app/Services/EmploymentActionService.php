@@ -53,7 +53,7 @@ class EmploymentActionService
             $action = EmploymentAction::create([
                 ...collect($data)->only([
                     'reference_no', 'effective_from', 'effective_to', 'reason',
-                    'to_ministry_id', 'to_department_id', 'to_position_id', 'acting_for_employer_id',
+                    'to_ministry_id', 'to_department_id', 'to_unit_id', 'to_position_id', 'acting_for_employer_id',
                     'salary_structure_id', 'currency_code', 'basic_salary', 'pay_percentage',
                     'salary_grade', 'salary_step',
                 ])->all(),
@@ -247,6 +247,7 @@ class EmploymentActionService
             $action->fill([
                 'from_ministry_id' => $employer->ministry_id,
                 'from_department_id' => $employer->department_id,
+                'from_unit_id' => $employer->unit_id,
                 'from_position_id' => $employer->position_id,
                 'from_employment_status_id' => $employer->employment_status_id,
                 'previous_compensation_id' => $previousCompensation?->id,
@@ -273,8 +274,8 @@ class EmploymentActionService
     {
         $employer->update([
             ...array_filter(['ministry_id' => $action->to_ministry_id, 'position_id' => $action->to_position_id]),
-            // A transfer always sets the department: none means the post sits directly under the ministry.
-            ...($action->to_ministry_id !== null ? ['department_id' => $action->to_department_id] : []),
+            // A transfer always sets the department and unit: none means the post sits directly under the level above.
+            ...($action->to_ministry_id !== null ? ['department_id' => $action->to_department_id, 'unit_id' => $action->to_unit_id] : []),
         ]);
 
         $template = $action->toPosition?->salary_structure_id;
