@@ -27,7 +27,7 @@ class AllowanceCards
     public static function forPosition(): Section
     {
         return static::section()
-            ->description('Everyone who holds this position, or acts in it, gets these. Exceptions for one person are made under Pay on the employee. Saved straight away.')
+            ->description('Everyone who holds this position gets these. Whether people acting in it do too depends on the acting policy on the Allowances page. Exceptions for one person are made under Pay on the employee. Saved straight away.')
             ->schema([
                 static::cards()->viewData(fn (?Position $record): array => static::positionData($record)),
             ]);
@@ -78,6 +78,7 @@ class AllowanceCards
         $service = app(AllowanceService::class);
         $employee = $record ? Employer::findOrFail($record->id) : new Employer;
         $position = $positionId ? Position::find($positionId) : null;
+        $employee->position_id = $positionId;
         $employee->setRelation('position', $position);
 
         if (! $record) {
@@ -86,6 +87,9 @@ class AllowanceCards
 
         $compensation = $record?->currentCompensation();
         $basic = $compensation ? (float) $compensation->basic_salary : null;
+        $acting = $record ? $service->acting($employee) : null;
+        $inherits = $service->inheritsWhileActing($employee);
+        $basisSalary = $service->basisSalary($employee, $basic);
         $lines = $service->forEmployee($employee, $basic);
         $allowances = (float) $lines->sum('amount');
         $other = $service->templateEarnings($compensation);
@@ -93,7 +97,13 @@ class AllowanceCards
         return [
             'owner' => 'employee',
             'saved' => $record !== null,
-            'position' => $position?->getTranslation('name', 'en'),
+            'position' => ($inherits ? $position : $service->ownPosition($employee))?->getTranslation('name', 'en'),
+            'acting' => $acting ? [
+                'position' => $position?->getTranslation('name', 'en'),
+                'until' => $acting->effective_to?->toFormattedDateString(),
+                'inherits' => $inherits,
+                'basis' => $basisSalary !== $basic ? $basisSalary : null,
+            ] : null,
             'lines' => $lines,
             'pay' => $compensation ? [
                 'currency' => $compensation->currency_code,
@@ -203,9 +213,11 @@ class AllowanceCards
             ->visible(fn (string $operation, ?Model $record): bool => static::canEdit($operation, $record));
     }
 
+    /** An employee's own allowances cannot be edited while the acting position's replace them. */
     private static function canEdit(string $operation, ?Model $record): bool
     {
-        return $operation === 'edit' && $record !== null && Gate::allows('update', $record);
+        return $operation === 'edit' && $record !== null && Gate::allows('update', $record)
+            && ! ($record instanceof Employer && app(AllowanceService::class)->inheritsWhileActing($record));
     }
 
     /** @param  array<string, mixed>  $arguments */
@@ -243,7 +255,7 @@ class AllowanceCards
     {
         $compensation = $owner instanceof Employer ? $owner->currentCompensation() : null;
 
-        return $compensation ? fn (): array => ['basic' => (float) $compensation->basic_salary, 'currency' => $compensation->currency_code] : null;
+        return $compensation ? fn (): array => ['basic' => app(AllowanceService::class)->basisSalary($owner, (float) $compensation->basic_salary), 'currency' => $compensation->currency_code] : null;
     }
 
     /** @param  array<string, mixed>  $data */

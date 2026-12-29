@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Models\Employer;
+use App\Models\EmployerCompensation;
 use App\Models\SocialSecurityRule;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -38,11 +39,11 @@ class SocialSecurityReport extends Page implements HasTable
         return $table
             ->query(
                 Employer::query()
-                    ->whereHas('compensations', fn (Builder $q) => $q->whereNull('effective_to'))
+                    ->whereHas('compensations', fn (Builder $q) => $q->running())
                     ->with([
                         'department',
                         'ministry',
-                        'compensations' => fn ($q) => $q->whereNull('effective_to'),
+                        'compensations' => fn ($q) => $q->running(),
                     ])
             )
             ->columns([
@@ -64,7 +65,7 @@ class SocialSecurityReport extends Page implements HasTable
                     ->sortable(),
                 TextColumn::make('basic_salary')
                     ->label('Basic Salary')
-                    ->getStateUsing(fn ($record) => $record->compensations->first()?->basic_salary ?? 0)
+                    ->getStateUsing(fn ($record) => EmployerCompensation::current($record->compensations)?->basic_salary ?? 0)
                     ->numeric(decimalPlaces: 2),
                 TextColumn::make('ss_base')
                     ->label('SS Base')
@@ -96,7 +97,7 @@ class SocialSecurityReport extends Page implements HasTable
                     ->color('primary'),
                 TextColumn::make('currency')
                     ->label('Currency')
-                    ->getStateUsing(fn ($record) => $this->getRule($record)?->currency_code ?? $record->compensations->first()?->currency_code ?? '—')
+                    ->getStateUsing(fn ($record) => $this->getRule($record)?->currency_code ?? EmployerCompensation::current($record->compensations)?->currency_code ?? '—')
                     ->badge(),
             ])
             ->filters([
@@ -125,7 +126,7 @@ class SocialSecurityReport extends Page implements HasTable
 
     private function getSSBase(Employer $employer): float
     {
-        $compensation = $employer->compensations->first();
+        $compensation = EmployerCompensation::current($employer->compensations);
         if (! $compensation) {
             return 0;
         }

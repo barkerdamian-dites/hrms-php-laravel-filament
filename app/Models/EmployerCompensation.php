@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\CompensationReason;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Support\LogOptions;
@@ -60,6 +62,28 @@ class EmployerCompensation extends Model
         'salary_step' => 'integer',
         'change_reason' => CompensationReason::class,
     ];
+
+    /**
+     * Not ended yet, including temporary pay with an end date such as an acting salary.
+     *
+     * @param  Builder<EmployerCompensation>  $query
+     */
+    public function scopeRunning(Builder $query): void
+    {
+        $query->where(fn (Builder $running) => $running->whereNull('effective_to')->orWhereDate('effective_to', '>=', today()));
+    }
+
+    /**
+     * The one being paid today, or the next one to start.
+     *
+     * @param  Collection<int, EmployerCompensation>  $running
+     */
+    public static function current(Collection $running): ?self
+    {
+        $running = $running->sortBy([['effective_from', 'asc'], ['id', 'asc']]);
+
+        return $running->last(fn (self $compensation): bool => $compensation->effective_from->lte(today())) ?? $running->first();
+    }
 
     public function employer()
     {

@@ -41,13 +41,15 @@ class PayrollRegisterReport extends Page implements HasTable
         return $table
             ->query(
                 Employer::query()
-                    ->whereHas('compensations', fn (Builder $q) => $q->whereNull('effective_to'))
+                    ->whereHas('compensations', fn (Builder $q) => $q->running())
                     ->with([
                         'department',
                         'ministry',
                         'position.allowances.allowance',
                         'allowances.allowance',
-                        'compensations' => fn ($q) => $q->whereNull('effective_to')->with('salaryStructure.items'),
+                        'activeActing.fromPosition.allowances.allowance',
+                        'activeActing.previousCompensation',
+                        'compensations' => fn ($q) => $q->running()->with('salaryStructure.items'),
                     ])
             )
             ->columns([
@@ -74,7 +76,10 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->sortable(query: fn (Builder $query, string $direction) => $query
                         ->addSelect(['basic_salary_sort' => EmployerCompensation::select('basic_salary')
                             ->whereColumn('employer_id', 'employers.id')
-                            ->whereNull('effective_to')
+                            ->running()
+                            ->whereDate('effective_from', '<=', today())
+                            ->latest('effective_from')
+                            ->latest('id')
                             ->limit(1)])
                         ->orderBy('basic_salary_sort', $direction)),
                 TextColumn::make('allowances')
@@ -130,7 +135,7 @@ class PayrollRegisterReport extends Page implements HasTable
 
     private function getActiveCompensation(Employer $employer): ?EmployerCompensation
     {
-        return $employer->compensations->first();
+        return EmployerCompensation::current($employer->compensations);
     }
 
     private function calculateAllowances(Employer $employer): float
