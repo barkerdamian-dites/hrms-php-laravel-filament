@@ -8,6 +8,7 @@ use App\Filament\Employee\Pages\SubmitLeaveRequest;
 use App\Filament\Pages\Reports\LeaveBalanceReport;
 use App\Filament\Resources\LeaveBalanceResource;
 use App\Filament\Resources\LeaveBalanceResource\Pages\ListLeaveBalances;
+use App\Filament\Resources\LeaveLedgerEntryResource\Pages\EditLeaveLedgerEntry;
 use App\Filament\Resources\LeaveLedgerEntryResource\Pages\ListLeaveLedgerEntries;
 use App\Filament\Resources\LeavePolicyResource\Pages\EditLeavePolicy;
 use App\Filament\Resources\LeavePolicyResource\Pages\ListLeavePolicies;
@@ -264,4 +265,22 @@ it('hides the adjust button from people who cannot add ledger entries', function
     $this->actingAs($viewer);
 
     Livewire::test(ListLeaveBalances::class)->assertActionHidden(TestAction::make('adjustBalance')->table($this->employee));
+});
+
+it('says in the ledger whether the chosen entry type changes the balance', function () {
+    $entry = LeaveLedgerEntry::create([
+        'employer_id' => $this->employee->id,
+        'ministry_id' => $this->employee->ministry_id,
+        'leave_type_id' => $this->annual->id,
+        'entry_type' => 'ACCRUAL',
+        'amount_minutes' => 480,
+        'occurred_on' => '2027-03-01',
+    ]);
+
+    Livewire::test(EditLeaveLedgerEntry::class, ['record' => $entry->id])
+        ->assertSee('Does not change the balance. This is only a record of leave earned')
+        ->fillForm(['entry_type' => 'ADJUSTMENT'])
+        ->assertSee('Changes the balance. Use this to add leave or take it away')
+        ->call('save')
+        ->assertHasNoFormErrors();
 });

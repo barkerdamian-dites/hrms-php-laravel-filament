@@ -15,6 +15,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -73,20 +74,28 @@ class LeaveLedgerEntryResource extends Resource
                         ->native(false)
                         ->options(LeaveLedgerEntryType::labels())
                         ->required()
-                        ->helperText('Adjustment (a correction by HR) and Expiry change the balance in the leave year they fall in. Accrual, Deduction and Reversal are history only: earned leave comes from the leave policy, and used leave from approved requests.'),
+                        ->live()
+                        ->helperText(fn (Get $get): string => match ($get('entry_type') instanceof LeaveLedgerEntryType ? $get('entry_type') : LeaveLedgerEntryType::tryFrom((string) $get('entry_type'))) {
+                            LeaveLedgerEntryType::Adjustment => 'Changes the balance. Use this to add leave or take it away, for example to correct a mistake.',
+                            LeaveLedgerEntryType::Expiry => 'Changes the balance. Takes away unused leave that has run out.',
+                            LeaveLedgerEntryType::Accrual => 'Does not change the balance. This is only a record of leave earned; the app works that out from the leave policy.',
+                            LeaveLedgerEntryType::Deduction => 'Does not change the balance. This is only a record of leave taken; the app works that out from approved requests.',
+                            LeaveLedgerEntryType::Reversal => 'Does not change the balance. This is only a record of cancelled leave being given back.',
+                            default => 'To change someone\'s balance, choose Adjustment.',
+                        }),
                     TextInput::make('amount_minutes')
                         ->label('Amount')
                         ->numeric()
                         ->required()
                         ->suffix('min')
-                        ->helperText('In minutes. 480 = 1 full day (8 hrs). For an adjustment, use a minus sign to take leave away, e.g. -480.'),
+                        ->helperText('In minutes. 480 = 1 full day (8 hrs). To take leave away with an adjustment, put a minus sign in front: -480 takes away 1 day.'),
                 ]),
                 Grid::make(2)->schema([
                     DatePicker::make('occurred_on')
                         ->native(false)
                         ->label('Occurred On')
                         ->required()
-                        ->helperText('The date this transaction actually happened (not necessarily today). Used for the leave balance timeline.'),
+                        ->helperText('The date this happened. An adjustment only counts in the leave year this date is in.'),
                     Textarea::make('note')
                         ->maxLength(65535)
                         ->helperText('Optional. Briefly explain why this entry exists, especially for manual adjustments (e.g. "Correction for miscalculated accrual in Jan 2026").'),
