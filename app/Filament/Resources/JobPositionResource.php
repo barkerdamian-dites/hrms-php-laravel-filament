@@ -79,7 +79,10 @@ class JobPositionResource extends Resource
                                     ->preload()
                                     ->required()
                                     ->live()
-                                    ->afterStateUpdated(fn (Set $set) => $set('department_id', null))
+                                    ->afterStateUpdated(function (Set $set): void {
+                                        $set('department_id', null);
+                                        $set('unit_id', null);
+                                    })
                                     ->helperText('The Governor\'s Office or the ministry the job is in.'),
                                 Select::make('department_id')
                                     ->native(false)
@@ -90,7 +93,12 @@ class JobPositionResource extends Resource
                                     ->preload()
                                     ->disabled(fn (Get $get): bool => blank($get('ministry_id')))
                                     ->placeholder('None: directly under the ministry')
-                                    ->helperText(fn (Get $get): string => blank($get('ministry_id')) ? 'Choose the ministry first.' : 'Leave empty for posts directly under the ministry or the Governor\'s Office.'),
+                                    ->helperText(fn (Get $get): string => blank($get('ministry_id')) ? 'Choose the ministry first.' : 'Leave empty for posts directly under the ministry or the Governor\'s Office.')
+                                    ->live()
+                                    ->afterStateUpdated(fn (Set $set) => $set('unit_id', null)),
+                                UnitResource::select()
+                                    ->dehydratedWhenHidden()
+                                    ->helperText('Leave empty for posts that serve the whole department.'),
                                 Select::make('position_id')
                                     ->native(false)
                                     ->label('Internal Position')
@@ -253,6 +261,8 @@ class JobPositionResource extends Resource
                     ->formatStateUsing(fn (JobPosition $record): ?string => $record->department?->getTranslation('name', 'en'))
                     ->placeholder('—')
                     ->toggleable(),
+                UnitResource::column()
+                    ->toggleable(),
                 TextColumn::make('employment_type')
                     ->badge()
                     ->color('gray')
@@ -302,6 +312,7 @@ class JobPositionResource extends Resource
                     ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->getTranslation('name', 'en'))
                     ->native(false)
                     ->preload(),
+                UnitResource::filter(),
             ])
             ->recordActions([
                 static::publishAction(),

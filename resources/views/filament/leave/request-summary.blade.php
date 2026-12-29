@@ -25,7 +25,7 @@
             <p class="text-base font-semibold text-gray-950 dark:text-white">{{ $employee->getTranslation('full_name', 'en') }}</p>
             <p class="text-gray-600 dark:text-gray-300">
                 {{ $employee->position?->getTranslation('name', 'en') ?? 'No position' }}
-                · {{ $employee->department?->getTranslation('name', 'en') ?? ($employee->ministry?->getTranslation('name', 'en').' office') }}
+                · {{ $employee->workplace() }}
             </p>
             @if ($employee->hire_date)
                 <p class="text-xs text-gray-500 dark:text-gray-400">With the government since {{ $employee->hire_date->format('j M Y') }} ({{ $employee->hire_date->diffForHumans(null, true) }})</p>

@@ -44,6 +44,7 @@ class LeavePolicy extends Model
         'final_position_id',
         'final_ministry_id',
         'final_department_id',
+        'final_unit_id',
         'created_by',
         'updated_by',
     ];
@@ -75,13 +76,13 @@ class LeavePolicy extends Model
             ->values();
     }
 
-    /** The chain stops at the head of the employee's unit. */
+    /** The chain stops at the head of the employee's department, or ministry when they have none. */
     public const FINAL_UNIT_HEAD = 'unit_head';
 
     /** Anyone with a role gives final approval. */
     public const FINAL_ROLE = 'role';
 
-    /** Whoever holds a position gives final approval: in the employee's own ministry, or in a named unit. */
+    /** Whoever holds a position gives final approval: in the employee's own ministry, or in a named ministry, department or unit. */
     public const FINAL_POSITION = 'position';
 
     /** The policy for one leave type that applies to an employee of the ministry. */
@@ -102,7 +103,7 @@ class LeavePolicy extends Model
 
     /**
      * The final approval step for an employee's request, after their own chain, or null when the chain
-     * stops at the head of their unit.
+     * stops at the head of their department or ministry.
      *
      * @return array<string, mixed>|null
      */
@@ -113,6 +114,7 @@ class LeavePolicy extends Model
             self::FINAL_POSITION => $this->final_position_id ? [
                 'type' => 'position',
                 'position_id' => $this->final_position_id,
+                'unit_id' => $this->final_ministry_id && $this->final_department_id ? $this->final_unit_id : null,
                 'department_id' => $this->final_ministry_id ? $this->final_department_id : null,
                 'ministry_id' => $this->final_ministry_id ?? $employee->ministry_id,
             ] : null,
@@ -126,8 +128,8 @@ class LeavePolicy extends Model
         return match ($this->final_approver) {
             self::FINAL_ROLE => $this->finalRole ? Str::headline($this->finalRole->name) : 'Role not chosen',
             self::FINAL_POSITION => ($this->finalPosition?->getTranslation('name', 'en') ?? 'Position not chosen')
-                .' · '.($this->finalDepartment?->displayName() ?? $this->finalMinistry?->displayName() ?? 'employee\'s ministry'),
-            default => 'Head of unit',
+                .' · '.($this->finalUnit?->displayName() ?? $this->finalDepartment?->displayName() ?? $this->finalMinistry?->displayName() ?? 'employee\'s ministry'),
+            default => 'Head of department',
         };
     }
 
@@ -149,6 +151,11 @@ class LeavePolicy extends Model
     public function finalDepartment(): BelongsTo
     {
         return $this->belongsTo(Department::class, 'final_department_id');
+    }
+
+    public function finalUnit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class, 'final_unit_id');
     }
 
     public function ministry()

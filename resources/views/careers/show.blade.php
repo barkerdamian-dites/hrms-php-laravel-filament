@@ -25,7 +25,7 @@
 
     <h1 class="mt-6 text-3xl font-semibold tracking-tight text-stone-900">{{ $jobPosition->title }}</h1>
     @if ($jobPosition->ministry)
-        <p class="mt-2 text-stone-600">{{ collect([$jobPosition->ministry->getTranslation('name', 'en'), $jobPosition->department?->getTranslation('name', 'en')])->filter()->join(' · ') }}</p>
+        <p class="mt-2 text-stone-600">{{ collect([$jobPosition->ministry->getTranslation('name', 'en'), $jobPosition->department?->getTranslation('name', 'en'), $jobPosition->unit?->getTranslation('name', 'en')])->filter()->join(' · ') }}</p>
     @endif
 
     <div class="mt-6 grid gap-10 lg:grid-cols-3">
@@ -160,6 +160,7 @@
                     @foreach (array_filter([
                         'Ministry / Office' => $jobPosition->ministry?->getTranslation('name', 'en'),
                         'Department' => $jobPosition->department?->getTranslation('name', 'en'),
+                        'Unit' => $jobPosition->unit?->getTranslation('name', 'en'),
                         'Location' => $jobPosition->location,
                         'Employment type' => $jobPosition->employment_type->label(),
                         'Salary' => $jobPosition->salary_range,

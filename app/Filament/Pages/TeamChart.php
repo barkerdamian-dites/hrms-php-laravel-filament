@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Models\Employer;
 use App\Models\EmploymentAction;
 use App\Models\Ministry;
+use App\Models\Unit;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Url;
 
 /**
- * Reporting lines inside one ministry or department, drawn as a tree from each employee's manager.
+ * Reporting lines inside one ministry, department or unit, drawn as a tree from each employee's manager.
  * Opened from the Organization Chart; not listed in the navigation.
  */
 class TeamChart extends Page
@@ -35,6 +36,9 @@ class TeamChart extends Page
 
     #[Url]
     public ?int $department = null;
+
+    #[Url]
+    public ?int $unit = null;
 
     /** Only the staff directly under the ministry, not in any department. */
     #[Url]
@@ -60,6 +64,7 @@ class TeamChart extends Page
         $unit = $this->scopeUnit();
 
         return match (true) {
+            $unit instanceof Unit => 'Unit of '.$unit->department->displayName().' · reporting lines',
             $unit instanceof Department => 'Department of '.$unit->ministry?->displayName().' · reporting lines',
             $this->office => ($unit?->is_governor_office ? 'Governor\'s Office staff' : 'Ministry office').' · staff not in a department',
             default => ($unit?->is_governor_office ? 'Governor\'s Office' : 'Ministry').' · reporting lines',
@@ -72,16 +77,22 @@ class TeamChart extends Page
     public function getBreadcrumbs(): array
     {
         $unit = $this->scopeUnit();
+        $department = $unit instanceof Unit ? $unit->department : $unit;
 
         return array_filter([
             OrganizationChart::getUrl() => 'Government Structure',
-            ...($unit instanceof Department && $unit->ministry ? [static::getUrl(['ministry' => $unit->ministry_id]) => $unit->ministry->displayName()] : []),
+            ...($department instanceof Department && $department->ministry ? [static::getUrl(['ministry' => $department->ministry_id]) => $department->ministry->displayName()] : []),
+            ...($unit instanceof Unit ? [static::getUrl(['department' => $unit->department_id]) => $unit->department->displayName()] : []),
             'Team chart',
         ]);
     }
 
-    private function scopeUnit(): Ministry|Department|null
+    private function scopeUnit(): Ministry|Department|Unit|null
     {
+        if ($this->unit) {
+            return Unit::with('department.ministry')->find($this->unit);
+        }
+
         if ($this->department) {
             return Department::with('ministry')->find($this->department);
         }
@@ -97,10 +108,11 @@ class TeamChart extends Page
     private function employees(): Collection
     {
         return Employer::query()
-            ->when($this->department, fn ($query) => $query->where('department_id', $this->department))
-            ->when(! $this->department, fn ($query) => $query->where('ministry_id', $this->ministry))
-            ->when(! $this->department && $this->office, fn ($query) => $query->whereNull('department_id'))
-            ->with(['position', 'department', 'ministry', 'employmentStatus', 'activeActing.toPosition', 'manager'])
+            ->when($this->unit, fn ($query) => $query->where('unit_id', $this->unit))
+            ->when(! $this->unit && $this->department, fn ($query) => $query->where('department_id', $this->department))
+            ->when(! $this->unit && ! $this->department, fn ($query) => $query->where('ministry_id', $this->ministry))
+            ->when(! $this->unit && ! $this->department && $this->office, fn ($query) => $query->whereNull('department_id'))
+            ->with(['position', 'unit', 'department', 'ministry', 'employmentStatus', 'activeActing.toPosition', 'manager'])
             ->orderBy('full_name->en')
             ->get();
     }
@@ -117,11 +129,13 @@ class TeamChart extends Page
         $unit = $this->scopeUnit();
 
         return [
-            'unit' => $unit,
+            'place' => $unit,
+            'isUnit' => $unit instanceof Unit,
             'isDepartment' => $unit instanceof Department,
             'roots' => $childrenByManager->get('root', collect()),
             'childrenByManager' => $childrenByManager,
             'departments' => $unit instanceof Ministry ? $unit->departments()->withCount('employers')->orderBy('name->en')->get() : collect(),
+            'units' => $unit instanceof Department ? $unit->units()->withCount('employers')->orderBy('name->en')->get() : collect(),
             'office' => $this->office,
             'officeCount' => $unit instanceof Ministry ? $unit->employers()->whereNull('department_id')->count() : 0,
             'totals' => [

@@ -52,6 +52,7 @@ class LeaveRequestApproval extends Model
         'approver_type',
         'position_id',
         'department_id',
+        'unit_id',
         'ministry_id',
         'role_id',
         'assigned_to_user_id',

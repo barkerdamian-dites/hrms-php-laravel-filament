@@ -25,7 +25,7 @@ class CareersController extends Controller
 
         $jobPositions = JobPosition::query()
             ->openForApplications()
-            ->with(['ministry', 'department'])
+            ->with(['ministry', 'department', 'unit'])
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('title', 'like', "%{$search}%")
                 ->orWhere('location', 'like', "%{$search}%")))
@@ -45,7 +45,7 @@ class CareersController extends Controller
     {
         $this->ensureVisible($jobPosition);
 
-        $jobPosition->load(['ministry', 'department']);
+        $jobPosition->load(['ministry', 'department', 'unit']);
 
         return view('careers.show', [
             'jobPosition' => $jobPosition,

@@ -17,7 +17,7 @@
                     <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $employee->getTranslation('full_name', 'en') }}</h1>
                     <p class="mt-1 text-primary-100">
                         {{ $employee->position?->getTranslation('name', 'en') ?? 'No position' }}
-                        · {{ $employee->department?->getTranslation('name', 'en') ?? ($employee->ministry?->getTranslation('name', 'en').' office') }}
+                        · {{ $employee->workplace() }}
                     </p>
                     <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
                         @if ($clock['on_leave'])

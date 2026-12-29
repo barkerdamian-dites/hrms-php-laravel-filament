@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployerResource;
 
+use App\Filament\Resources\UnitResource;
 use App\Models\Department;
 use App\Models\Employer;
 use App\Models\LeavePolicy;
@@ -77,7 +78,7 @@ class LeaveApprovalChainTab
 
                 return match ($key) {
                     'none' => ['kind' => 'none', 'title' => 'No approval needed', 'unit' => 'Approved as soon as it is submitted', 'people' => [], 'missing' => false, 'types' => $types],
-                    'head' => ['kind' => 'head', 'title' => 'Stops at the head of the unit', 'unit' => 'No further approval', 'people' => [], 'missing' => false, 'types' => $types],
+                    'head' => ['kind' => 'head', 'title' => 'Stops at the head of the department', 'unit' => 'No further approval', 'people' => [], 'missing' => false, 'types' => $types],
                     default => ['kind' => json_decode($key, true)['type'], ...$chain->describe(json_decode($key, true)), 'types' => $types],
                 };
             })
@@ -103,10 +104,13 @@ class LeaveApprovalChainTab
             ->icon(Heroicon::PencilSquare)
             ->visible(fn (string $operation): bool => $operation === 'edit')
             ->modalHeading('Edit leave approval chain')
-            ->modalDescription('Add, remove or drag steps into order. Choose a position so whoever holds it (or acts in it) approves, a person by name, or a role. The final approver for each leave type (e.g. HR) is added after these steps automatically, from the leave policy.')
+            ->modalDescription('Add, remove or drag steps into order. Choose a position so whoever holds it (or acts in it) approves, the head of a unit, a person by name, or a role. The final approver for each leave type (e.g. HR) is added after these steps automatically, from the leave policy.')
             ->modalWidth('4xl')
             ->modalSubmitActionLabel('Save chain')
-            ->fillForm(fn (Employer $record): array => ['steps' => app(LeaveApprovalChain::class)->for($record)])
+            ->fillForm(fn (Employer $record): array => ['steps' => array_map(
+                fn (array $step): array => $step['type'] === LeaveApprovalChain::TYPE_UNIT_HEAD ? [...$step, 'head_unit_id' => $step['unit_id']] : $step,
+                app(LeaveApprovalChain::class)->for($record),
+            )])
             ->schema([
                 Repeater::make('steps')
                     ->hiddenLabel()
@@ -133,7 +137,7 @@ class LeaveApprovalChainTab
             ->visible(fn (string $operation, ?Employer $record): bool => $operation === 'edit' && $record?->leave_approval_chain !== null)
             ->requiresConfirmation()
             ->modalHeading('Go back to the default chain?')
-            ->modalDescription('The chain will follow the chain of command again: the employee\'s managers up to the head of their unit.')
+            ->modalDescription('The chain will follow the chain of command again: the employee\'s managers up to the head of their department, including the head of their unit if they are in one.')
             ->action(function (Employer $record): void {
                 $record->update(['leave_approval_chain' => null]);
 
@@ -149,11 +153,13 @@ class LeaveApprovalChainTab
                 ->hiddenLabel()
                 ->options([
                     LeaveApprovalChain::TYPE_POSITION => 'Position',
+                    LeaveApprovalChain::TYPE_UNIT_HEAD => 'Unit head',
                     LeaveApprovalChain::TYPE_EMPLOYEE => 'Person',
                     LeaveApprovalChain::TYPE_ROLE => 'Role',
                 ])
                 ->icons([
                     LeaveApprovalChain::TYPE_POSITION => Heroicon::Briefcase,
+                    LeaveApprovalChain::TYPE_UNIT_HEAD => Heroicon::Squares2x2,
                     LeaveApprovalChain::TYPE_EMPLOYEE => Heroicon::User,
                     LeaveApprovalChain::TYPE_ROLE => Heroicon::UserGroup,
                 ])
@@ -179,15 +185,32 @@ class LeaveApprovalChainTab
                         ->default($employee->ministry_id)
                         ->required()
                         ->live()
-                        ->afterStateUpdated(fn (Set $set) => $set('department_id', null)),
+                        ->afterStateUpdated(function (Set $set): void {
+                            $set('department_id', null);
+                            $set('unit_id', null);
+                        }),
                     Select::make('department_id')
                         ->label('Department')
                         ->native(false)
                         ->placeholder('Whole ministry')
                         ->options(fn (Get $get): array => Department::where('ministry_id', $get('ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all())
                         ->default($employee->department_id)
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('unit_id', null)),
+                    UnitResource::select()
+                        ->placeholder('Whole department')
                         ->live(),
                 ]),
+            Select::make('head_unit_id')
+                ->label('Unit')
+                ->visible(fn (Get $get): bool => $get('type') === LeaveApprovalChain::TYPE_UNIT_HEAD)
+                ->native(false)
+                ->searchable()
+                ->options(fn (): array => UnitResource::groupedOptions())
+                ->default($employee->unit_id)
+                ->helperText('Whoever heads this unit at the time approves.')
+                ->required()
+                ->live(),
             Select::make('employer_id')
                 ->label('Person')
                 ->visible(fn (Get $get): bool => $get('type') === LeaveApprovalChain::TYPE_EMPLOYEE)
@@ -215,6 +238,8 @@ class LeaveApprovalChainTab
                 'position_id' => $get('position_id'),
                 'ministry_id' => $get('ministry_id'),
                 'department_id' => $get('department_id'),
+                'unit_id' => $get('unit_id'),
+                'head_unit_id' => $get('head_unit_id'),
                 'employer_id' => $get('employer_id'),
                 'role_id' => $get('role_id'),
             ]))
@@ -225,7 +250,7 @@ class LeaveApprovalChainTab
     /** @param  array<string, mixed>  $step */
     private static function whoNow(array $step): string
     {
-        if (blank($step['type'] ?? null) || ($step['type'] === LeaveApprovalChain::TYPE_POSITION && blank($step['position_id'])) || ($step['type'] === LeaveApprovalChain::TYPE_EMPLOYEE && blank($step['employer_id']))) {
+        if (blank($step['type'] ?? null) || ($step['type'] === LeaveApprovalChain::TYPE_POSITION && blank($step['position_id'])) || ($step['type'] === LeaveApprovalChain::TYPE_EMPLOYEE && blank($step['employer_id'])) || ($step['type'] === LeaveApprovalChain::TYPE_UNIT_HEAD && blank($step['head_unit_id']))) {
             return ' ';
         }
 
@@ -238,7 +263,7 @@ class LeaveApprovalChainTab
         return match (true) {
             $description['missing'] => 'Nobody can approve this step right now.',
             $description['people'] === [] => 'Approved by '.$description['title'].'.',
-            default => ($step['type'] === LeaveApprovalChain::TYPE_POSITION ? 'Currently: ' : 'Covered by: ').implode(', ', $description['people']),
+            default => ($step['type'] !== LeaveApprovalChain::TYPE_EMPLOYEE ? 'Currently: ' : 'Covered by: ').implode(', ', $description['people']),
         };
     }
 
@@ -253,6 +278,7 @@ class LeaveApprovalChainTab
 
         $complete = match ($type) {
             LeaveApprovalChain::TYPE_POSITION => filled($state['position_id'] ?? null) && filled($state['ministry_id'] ?? null),
+            LeaveApprovalChain::TYPE_UNIT_HEAD => filled($state['head_unit_id'] ?? null),
             LeaveApprovalChain::TYPE_EMPLOYEE => filled($state['employer_id'] ?? null),
             default => filled($state['role_id'] ?? null),
         };
@@ -279,7 +305,8 @@ class LeaveApprovalChainTab
         return collect($steps)
             ->values()
             ->map(fn (array $step): array => match ($step['type'] ?? null) {
-                LeaveApprovalChain::TYPE_POSITION => ['type' => LeaveApprovalChain::TYPE_POSITION, 'position_id' => $int($step['position_id'] ?? null), 'ministry_id' => $int($step['ministry_id'] ?? null), 'department_id' => $int($step['department_id'] ?? null)],
+                LeaveApprovalChain::TYPE_POSITION => ['type' => LeaveApprovalChain::TYPE_POSITION, 'position_id' => $int($step['position_id'] ?? null), 'ministry_id' => $int($step['ministry_id'] ?? null), 'department_id' => $int($step['department_id'] ?? null), 'unit_id' => $int($step['unit_id'] ?? null)],
+                LeaveApprovalChain::TYPE_UNIT_HEAD => ['type' => LeaveApprovalChain::TYPE_UNIT_HEAD, 'unit_id' => $int($step['head_unit_id'] ?? $step['unit_id'] ?? null)],
                 LeaveApprovalChain::TYPE_EMPLOYEE => ['type' => LeaveApprovalChain::TYPE_EMPLOYEE, 'employer_id' => $int($step['employer_id'] ?? null)],
                 default => ['type' => LeaveApprovalChain::TYPE_ROLE, 'role_id' => $int($step['role_id'] ?? null)],
             })

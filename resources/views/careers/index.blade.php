@@ -49,7 +49,7 @@
                             <div>
                                 <h2 class="text-lg font-semibold text-stone-900 group-hover:underline">{{ $jobPosition->title }}</h2>
                                 <p class="mt-1 text-sm text-stone-600">
-                                    {{ collect([$jobPosition->ministry?->getTranslation('name', 'en'), $jobPosition->department?->getTranslation('name', 'en'), $jobPosition->location])->filter()->join(' · ') }}
+                                    {{ collect([$jobPosition->ministry?->getTranslation('name', 'en'), $jobPosition->department?->getTranslation('name', 'en'), $jobPosition->unit?->getTranslation('name', 'en'), $jobPosition->location])->filter()->join(' · ') }}
                                 </p>
                             </div>
                             <span class="inline-flex shrink-0 self-start rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700">

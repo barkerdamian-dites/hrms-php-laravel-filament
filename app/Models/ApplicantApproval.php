@@ -24,6 +24,7 @@ class ApplicantApproval extends Model
         'position_id',
         'ministry_id',
         'department_id',
+        'unit_id',
         'employer_id',
         'role_id',
         'status',
@@ -69,7 +70,7 @@ class ApplicantApproval extends Model
     {
         return [
             'type' => $this->approver_type,
-            ...$this->only(['position_id', 'ministry_id', 'department_id', 'employer_id', 'role_id']),
+            ...$this->only(['position_id', 'ministry_id', 'department_id', 'unit_id', 'employer_id', 'role_id']),
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\LeaveBalanceResource;
 
+use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
 use App\Models\LeavePolicy;
 use App\Models\LeaveType;
@@ -44,7 +45,7 @@ class LeaveBalanceTable
     private function build(Table $table): Table
     {
         return $table
-            ->query(Employer::query()->with(['department', 'ministry']))
+            ->query(Employer::query()->with(['department', 'unit', 'ministry']))
             ->columns([
                 TextColumn::make('full_name')
                     ->label('Employee')
@@ -55,6 +56,8 @@ class LeaveBalanceTable
                     ->label('Department')
                     ->formatStateUsing(fn (Employer $record): ?string => $record->department?->getTranslation('name', 'en'))
                     ->placeholder('—')
+                    ->toggleable(),
+                UnitResource::column()
                     ->toggleable(),
                 TextColumn::make('ministry.name')
                     ->label('Ministry')
@@ -95,6 +98,7 @@ class LeaveBalanceTable
                     ->native(false)
                     ->searchable()
                     ->preload(),
+                UnitResource::filter(),
             ], layout: FiltersLayout::AboveContent)
             ->deferFilters(false)
             ->paginationPageOptions([10, 25, 50, 100])

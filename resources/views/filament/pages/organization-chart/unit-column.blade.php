@@ -107,27 +107,64 @@
                         x-on:dragend="endDrag()"
                     @endif
                     x-bind:class="{ 'org-match': isMatch($el.dataset.name), 'opacity-40': dragging === {{ $department->id }} }"
-                    class="org-dept org-node group flex items-center gap-2 rounded-lg bg-white px-3 py-2 shadow-xs ring-1 ring-gray-950/10 transition hover:ring-primary-400 dark:bg-gray-900 dark:ring-white/10 {{ $can['updateDepartment'] ? 'cursor-grab active:cursor-grabbing' : '' }}"
+                    class="org-dept org-node rounded-lg bg-white px-3 py-2 shadow-xs ring-1 ring-gray-950/10 transition hover:ring-primary-400 dark:bg-gray-900 dark:ring-white/10 {{ $can['updateDepartment'] ? 'cursor-grab active:cursor-grabbing' : '' }}"
                 >
+                    <div class="group flex items-center gap-2">
                     @if ($can['updateDepartment'])
                         <x-filament::icon icon="heroicon-m-bars-2" class="size-4 shrink-0 text-gray-300 dark:text-gray-600" />
                     @endif
                     <div class="min-w-0 flex-1">
                         <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['department' => $department->id]) }}" draggable="false" class="block text-sm font-medium leading-snug text-gray-900 [overflow-wrap:anywhere] hover:text-primary-600 hover:underline dark:text-gray-100 dark:hover:text-primary-400" title="Show the employee chart">{{ $department->displayName() }}</a>
-                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $department->employers_count }} {{ str('employee')->plural($department->employers_count) }}</p>
+                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $department->employers_count }} {{ str('employee')->plural($department->employers_count) }}{{ ($head = $departmentHeads->get($department->id)) ? ' · Head: '.$head->getTranslation('full_name', 'en') : '' }}</p>
                     </div>
                     <div class="flex shrink-0 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                        @if ($can['createUnit'])
+                            <x-filament::icon-button icon="heroicon-m-plus" color="primary" size="xs" label="Add unit" tooltip="Add unit"
+                                wire:click="mountAction('createUnit', { department: {{ $department->id }} })" />
+                        @endif
                         @if ($can['updateDepartment'])
                             <x-filament::icon-button icon="heroicon-m-pencil-square" color="gray" size="xs" label="Edit department" tooltip="Edit or move"
                                 wire:click="mountAction('editDepartment', { department: {{ $department->id }} })" />
                         @endif
                         @if ($can['deleteDepartment'])
                             <x-filament::icon-button icon="heroicon-m-trash" color="danger" size="xs" label="Delete department"
-                                :tooltip="$department->employers_count > 0 ? 'Move its employees before deleting' : 'Delete'"
-                                :disabled="$department->employers_count > 0"
+                                :tooltip="$department->employers_count > 0 || $department->units->isNotEmpty() ? 'Move its units and employees before deleting' : 'Delete'"
+                                :disabled="$department->employers_count > 0 || $department->units->isNotEmpty()"
                                 wire:click="mountAction('deleteDepartment', { department: {{ $department->id }} })" />
                         @endif
                     </div>
+                    </div>
+
+                    {{-- Units inside the department --}}
+                    @if ($department->units->isNotEmpty())
+                        <div class="mt-2 space-y-1 border-l-2 border-gray-200 pl-2 dark:border-white/10">
+                            @foreach ($department->units as $departmentUnit)
+                                <div
+                                    wire:key="department-unit-{{ $departmentUnit->id }}"
+                                    data-name="{{ $departmentUnit->displayName() }}"
+                                    x-bind:class="{ 'org-match': isMatch($el.dataset.name) }"
+                                    class="group flex items-center gap-1 rounded-md bg-gray-50 px-2 py-1 dark:bg-white/5"
+                                >
+                                    <div class="min-w-0 flex-1">
+                                        <a href="{{ \App\Filament\Pages\TeamChart::getUrl(['unit' => $departmentUnit->id]) }}" draggable="false" class="block text-xs font-medium leading-snug text-gray-800 [overflow-wrap:anywhere] hover:text-primary-600 hover:underline dark:text-gray-200 dark:hover:text-primary-400" title="Show the employee chart">{{ $departmentUnit->displayName() }}</a>
+                                        <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ $departmentUnit->employers_count }} {{ str('employee')->plural($departmentUnit->employers_count) }} · {{ $departmentUnit->head ? 'Head: '.$departmentUnit->head->getTranslation('full_name', 'en') : 'No head' }}</p>
+                                    </div>
+                                    <div class="flex shrink-0 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                                        @if ($can['updateUnit'])
+                                            <x-filament::icon-button icon="heroicon-m-pencil-square" color="gray" size="xs" label="Edit unit" tooltip="Edit or move"
+                                                wire:click="mountAction('editUnit', { unit: {{ $departmentUnit->id }} })" />
+                                        @endif
+                                        @if ($can['deleteUnit'])
+                                            <x-filament::icon-button icon="heroicon-m-trash" color="danger" size="xs" label="Delete unit"
+                                                :tooltip="$departmentUnit->employers_count > 0 ? 'Move its employees before deleting' : 'Delete'"
+                                                :disabled="$departmentUnit->employers_count > 0"
+                                                wire:click="mountAction('deleteUnit', { unit: {{ $departmentUnit->id }} })" />
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
             @empty
                 <div class="org-dept rounded-lg border border-dashed border-gray-300 px-3 py-3 text-center text-xs text-gray-400 dark:border-white/15">

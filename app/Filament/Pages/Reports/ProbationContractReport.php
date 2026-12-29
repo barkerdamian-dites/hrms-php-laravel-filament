@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -41,7 +42,7 @@ class ProbationContractReport extends Page implements HasTable
                         $q->whereNotNull('probation_period_end_date')
                             ->orWhereNotNull('contract_expiry_date');
                     })
-                    ->with(['department', 'position', 'ministry', 'employmentStatus'])
+                    ->with(['department', 'unit', 'position', 'ministry', 'employmentStatus'])
             )
             ->columns([
                 TextColumn::make('id')
@@ -56,6 +57,7 @@ class ProbationContractReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->department?->getTranslation('name', 'en'))
                     ->sortable(),
+                UnitResource::column(),
                 TextColumn::make('ministry.name')
                     ->label('Ministry')
                     ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))

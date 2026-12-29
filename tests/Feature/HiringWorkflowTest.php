@@ -11,11 +11,13 @@ use App\Filament\Resources\HiringWorkflowResource\Pages\CreateHiringWorkflow;
 use App\Filament\Resources\JobPositionResource\Pages\CreateJobPosition;
 use App\Filament\Resources\JobPositionResource\Pages\ListJobPositions;
 use App\Models\Applicant;
+use App\Models\Department;
 use App\Models\Employer;
 use App\Models\HiringWorkflow;
 use App\Models\JobPosition;
 use App\Models\Ministry;
 use App\Models\Position;
+use App\Models\Unit;
 use App\Models\User;
 use App\Services\HiringWorkflowService;
 use Filament\Actions\Testing\TestAction;
@@ -268,4 +270,22 @@ it('shows applicants where they are without naming approvers or the rejection re
 
     $this->service->reject($applicant, $this->admin, 'Failed the reference check');
     $lookup()->assertSee('Not successful')->assertDontSee(['Failed the reference check', 'Offer stage']);
+});
+
+it('asks the holder of a position in a unit when a stage names one', function () {
+    $analyst = Position::create(['name' => ['en' => 'Analyst']]);
+    $department = Department::factory()->create(['ministry_id' => $this->ministry->id]);
+    $unit = Unit::factory()->create(['department_id' => $department->id]);
+    $inUnit = hiringStaff('in-unit@example.com', $this->ministry, $analyst);
+    $inUnit->update(['unit_id' => $unit->id]);
+    $elsewhere = hiringStaff('elsewhere@example.com', $this->ministry, $analyst);
+    $this->workflow->update(['steps' => [
+        ['name' => 'Unit review', 'applicant_status' => 'screening', 'type' => 'position', 'position_id' => $analyst->id, 'ministry_id' => $this->ministry->id, 'department_id' => $department->id, 'unit_id' => $unit->id],
+    ]]);
+
+    $applicant = applicantFor($this->opening);
+
+    expect($this->service->canDecide($applicant, $inUnit->fresh()))->toBeTrue()
+        ->and($this->service->canDecide($applicant, $elsewhere))->toBeFalse()
+        ->and($this->service->progress($applicant)[0]['unit'])->toBe($unit->displayName().' · '.$department->displayName());
 });

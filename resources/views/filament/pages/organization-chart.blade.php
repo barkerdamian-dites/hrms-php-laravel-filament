@@ -38,13 +38,14 @@
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
                 <span><strong class="text-gray-950 dark:text-white">{{ $totals['ministries'] }}</strong> {{ str('ministry')->plural($totals['ministries']) }}</span>
                 <span><strong class="text-gray-950 dark:text-white">{{ $totals['departments'] }}</strong> {{ str('department')->plural($totals['departments']) }}</span>
+                <span><strong class="text-gray-950 dark:text-white">{{ $totals['units'] }}</strong> {{ str('unit')->plural($totals['units']) }}</span>
                 <span><strong class="text-gray-950 dark:text-white">{{ $totals['employees'] }}</strong> {{ str('employee')->plural($totals['employees']) }}</span>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
                 <div class="w-56">
                     <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
-                        <x-filament::input type="search" x-model="query" placeholder="Find a ministry or department" />
+                        <x-filament::input type="search" x-model="query" placeholder="Find a ministry, department or unit" />
                     </x-filament::input.wrapper>
                 </div>
 
@@ -150,7 +151,7 @@
 
         <p class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             <x-filament::icon icon="heroicon-m-information-circle" class="size-4" />
-            Click a ministry or department name to see its employees. Hover a box to edit, add or delete. Drag a department onto another column to move it, along with its employees.
+            Click a ministry, department or unit name to see its employees. Hover a box to edit, add or delete. Drag a department onto another column to move it, along with its units and employees.
         </p>
     </div>
 

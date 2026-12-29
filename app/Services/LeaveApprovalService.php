@@ -19,7 +19,7 @@ use Spatie\Permission\Models\Role;
 /**
  * Runs a submitted leave request through the employee's leave approval chain, one step at a time.
  * Position steps are decided by whoever holds (or is acting in) the position when the step is reached,
- * person steps by that person or whoever is acting for them, and role steps by anyone with the role.
+ * unit head steps by whoever heads the unit, person steps by that person or whoever is acting for them, and role steps by anyone with the role.
  */
 class LeaveApprovalService
 {
@@ -49,6 +49,7 @@ class LeaveApprovalService
                     'role' => $stage === LeaveApprovalChain::STAGE_CHAIN ? ApprovalRole::Manager : ApprovalRole::Final,
                     'approver_type' => $type,
                     'position_id' => $step['position_id'] ?? null,
+                    'unit_id' => $step['unit_id'] ?? null,
                     'department_id' => $step['department_id'] ?? null,
                     'ministry_id' => $step['ministry_id'] ?? null,
                     'manager_employer_id' => $step['employer_id'] ?? null,
@@ -148,6 +149,7 @@ class LeaveApprovalService
         return [
             'type' => $approval->approver_type,
             'position_id' => $approval->position_id,
+            'unit_id' => $approval->unit_id,
             'department_id' => $approval->department_id,
             'ministry_id' => $approval->ministry_id,
             'employer_id' => $approval->manager_employer_id,

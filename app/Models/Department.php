@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\DefaultManagerService;
 use Database\Factories\DepartmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -28,9 +29,19 @@ class Department extends Model
     protected $fillable = [
         'ministry_id',
         'name',
+        'head_employer_id',
         'created_by',
         'updated_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::updated(function (Department $department): void {
+            if ($department->wasChanged('head_employer_id')) {
+                app(DefaultManagerService::class)->syncMinistries([$department->ministry_id]);
+            }
+        });
+    }
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -48,6 +59,17 @@ class Department extends Model
         return $this->belongsTo(Ministry::class);
     }
 
+    /** Only when chosen by hand; otherwise DefaultManagerService works out the head from the reporting lines. */
+    public function head(): BelongsTo
+    {
+        return $this->belongsTo(Employer::class, 'head_employer_id');
+    }
+
+    public function units(): HasMany
+    {
+        return $this->hasMany(Unit::class);
+    }
+
     public function employers(): HasMany
     {
         return $this->hasMany(Employer::class);
@@ -59,7 +81,7 @@ class Department extends Model
     }
 
     /**
-     * Move the department, with its employees and job openings, under another ministry.
+     * Move the department, with its units, employees and job openings, under another ministry.
      *
      * Employees follow their department because leave policies, holidays,
      * shifts and payroll are all scoped to the ministry.
@@ -75,5 +97,11 @@ class Department extends Model
             $this->employers()->update(['ministry_id' => $ministry->id]);
             $this->jobPositions()->update(['ministry_id' => $ministry->id]);
         });
+    }
+
+    /** Whether the department can be removed without leaving units or staff behind. */
+    public function isDeletable(): bool
+    {
+        return ! $this->units()->exists() && ! $this->employers()->exists();
     }
 }

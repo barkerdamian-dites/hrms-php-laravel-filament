@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Enums\DocumentType;
+use App\Filament\Resources\UnitResource;
 use App\Models\Document;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -39,7 +40,7 @@ class DocumentExpiryReport extends Page implements HasTable
             ->query(
                 Document::query()
                     ->whereNotNull('expiry_date')
-                    ->with(['employer', 'employer.ministry', 'employer.department'])
+                    ->with(['employer', 'employer.ministry', 'employer.department', 'employer.unit'])
             )
             ->columns([
                 TextColumn::make('employer.full_name')
@@ -55,6 +56,7 @@ class DocumentExpiryReport extends Page implements HasTable
                     ->label('Department')
                     ->formatStateUsing(fn ($record) => $record->employer?->department?->getTranslation('name', 'en'))
                     ->sortable(),
+                UnitResource::column('employer.unit.name'),
                 TextColumn::make('document_type')
                     ->label('Document Type')
                     ->badge()

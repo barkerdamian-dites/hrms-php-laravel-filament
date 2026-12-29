@@ -144,8 +144,8 @@ it('uses a government-wide policy unless a ministry has its own', function () {
 
 it('follows the chain of command up to the head of the department, then the leave type\'s final approver', function () {
     expect($this->chain->for($this->worker))->toBe([
-        ['type' => 'position', 'position_id' => $this->supervisor->id, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
-        ['type' => 'position', 'position_id' => $this->head->id, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
+        ['type' => 'position', 'position_id' => $this->supervisor->id, 'unit_id' => null, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
+        ['type' => 'position', 'position_id' => $this->head->id, 'unit_id' => null, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
     ]);
 
     expect(collect($this->chain->planFor($this->worker, $this->policy))->pluck('stage')->all())->toBe(['chain', 'chain', 'final']);
@@ -344,7 +344,7 @@ it('does not let anyone approve their own leave', function () {
 it('skips a step nobody can approve when the request is submitted', function () {
     $this->boss->update(['employment_status_id' => EmploymentStatus::create(['code' => 'terminated', 'name' => ['en' => 'Terminated']])->id]);
     $this->worker->update(['leave_approval_chain' => [
-        ['type' => 'position', 'position_id' => $this->supervisor->id, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
+        ['type' => 'position', 'position_id' => $this->supervisor->id, 'unit_id' => null, 'department_id' => $this->finance->id, 'ministry_id' => $this->ministry->id],
         ['type' => 'role', 'role_id' => $this->hrRole->id],
     ]]);
 
@@ -390,7 +390,7 @@ it('edits and resets the chain from the employee page', function () {
 
     expect($this->worker->fresh()->leave_approval_chain)->toBe([
         ['type' => 'employee', 'employer_id' => $this->ps->id],
-        ['type' => 'position', 'position_id' => $this->secretary->id, 'ministry_id' => $this->ministry->id, 'department_id' => null],
+        ['type' => 'position', 'position_id' => $this->secretary->id, 'ministry_id' => $this->ministry->id, 'department_id' => null, 'unit_id' => null],
         ['type' => 'role', 'role_id' => $this->hrRole->id],
     ]);
 

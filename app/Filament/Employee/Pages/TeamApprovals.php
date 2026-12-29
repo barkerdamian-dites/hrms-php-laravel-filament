@@ -87,7 +87,7 @@ class TeamApprovals extends Page implements HasActions, HasSchemas, HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => static::awaitingQuery(static::manager())->with(['employer', 'toPosition', 'toDepartment']))
+            ->query(fn (): Builder => static::awaitingQuery(static::manager())->with(['employer', 'toPosition', 'toDepartment', 'toUnit']))
             ->emptyStateHeading('Nothing waiting for you')
             ->emptyStateDescription('Promotions, transfers and other actions for your team that need your approval appear here.')
             ->columns([
@@ -98,6 +98,7 @@ class TeamApprovals extends Page implements HasActions, HasSchemas, HasTable
                 TextColumn::make('details')
                     ->state(fn (EmploymentAction $record): string => collect([
                         $record->toPosition?->getTranslation('name', 'en'),
+                        $record->toUnit?->displayName(),
                         $record->toDepartment?->displayName(),
                         $record->pay_percentage !== null ? $record->pay_percentage.'% pay' : null,
                     ])->filter()->implode(' · ') ?: '—')

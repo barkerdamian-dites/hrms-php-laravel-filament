@@ -548,6 +548,7 @@ class ApplicantResource extends Resource
                 'phone_number_1' => $record->phone,
                 'ministry_id' => $record->jobPosition?->ministry_id ?? Ministry::governorOffice()->id,
                 'department_id' => $record->jobPosition?->department_id,
+                'unit_id' => $record->jobPosition?->unit_id,
                 'position_id' => $record->jobPosition?->position_id,
                 'hire_date' => today()->toDateString(),
                 ...collect($record->personal_details)->only(['genre', 'date_of_birth', 'marital_status', 'phone_number_2']),
@@ -595,12 +596,18 @@ class ApplicantResource extends Resource
                             ->searchable()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('department_id', null)),
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('department_id', null);
+                                $set('unit_id', null);
+                            }),
                         Select::make('department_id')
                             ->label('Department')
                             ->native(false)
                             ->options(fn (Get $get): array => Department::where('ministry_id', $get('ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->getTranslation('name', 'en')])->all())
-                            ->searchable(),
+                            ->searchable()
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('unit_id', null)),
+                        UnitResource::select(),
                         Select::make('position_id')
                             ->label('Position')
                             ->native(false)

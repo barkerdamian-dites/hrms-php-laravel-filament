@@ -40,7 +40,7 @@ class Dashboard extends Page
 
     private function employee(): Employer
     {
-        return auth()->guard('employer')->user()->loadMissing(['position', 'department', 'ministry']);
+        return auth()->guard('employer')->user()->loadMissing(['position', 'unit', 'department', 'ministry']);
     }
 
     /**

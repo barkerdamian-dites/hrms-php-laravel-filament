@@ -109,6 +109,9 @@ class EmploymentActionResource extends Resource
                             ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->toDepartment?->displayName())
                             ->visible(fn (EmploymentAction $record): bool => $record->to_department_id !== null || $record->to_ministry_id !== null)
                             ->placeholder('None: directly under the ministry'),
+                        TextEntry::make('toUnit.name')->label('New unit')
+                            ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->toUnit?->displayName())
+                            ->visible(fn (EmploymentAction $record): bool => $record->to_unit_id !== null),
                         TextEntry::make('toPosition.name')->label(fn (EmploymentAction $record): string => $record->type === EmploymentActionType::Acting ? 'Acting as' : 'New position')
                             ->formatStateUsing(fn (EmploymentAction $record): ?string => $record->toPosition?->getTranslation('name', 'en'))
                             ->visible(fn (EmploymentAction $record): bool => $record->to_position_id !== null),
@@ -325,14 +328,20 @@ class EmploymentActionResource extends Resource
                         ->native(false)
                         ->options(fn (): array => Ministry::query()->hierarchyOrder()->get()->mapWithKeys(fn (Ministry $ministry): array => [$ministry->id => $ministry->displayName()])->all())
                         ->live()
-                        ->afterStateUpdated(fn (Set $set) => $set('to_department_id', null)),
+                        ->afterStateUpdated(function (Set $set): void {
+                            $set('to_department_id', null);
+                            $set('to_unit_id', null);
+                        }),
                     Select::make('to_department_id')
                         ->label('Department')
                         ->visible($type === EmploymentActionType::Transfer)
                         ->native(false)
                         ->placeholder('None: directly under the ministry')
                         ->helperText('Leave empty for posts that sit directly under the ministry or the Governor\'s Office, e.g. a Permanent Secretary or Minister.')
-                        ->options(fn (Get $get): array => Department::where('ministry_id', $get('to_ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all()),
+                        ->options(fn (Get $get): array => Department::where('ministry_id', $get('to_ministry_id'))->get()->mapWithKeys(fn (Department $department): array => [$department->id => $department->displayName()])->all())
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('to_unit_id', null)),
+                    ...($type === EmploymentActionType::Transfer ? [UnitResource::select('to_unit_id', 'to_department_id')->helperText('Leave empty to work for the whole department.')] : []),
                     Select::make('to_position_id')
                         ->label($type === EmploymentActionType::Acting ? 'Acting as' : 'New position')
                         ->required(in_array($type, [EmploymentActionType::Acting, EmploymentActionType::Promotion, EmploymentActionType::Demotion], true))
@@ -477,7 +486,7 @@ class EmploymentActionResource extends Resource
     }
 
     /**
-     * Who holds the position in their own right, preferring the same department, then the same ministry.
+     * Who holds the position in their own right, preferring the same unit, then the same department, then the same ministry.
      * Null when nobody, or nobody clearly, holds it.
      */
     public static function positionHolderFor(?Employer $employee, ?Position $position): ?int
@@ -493,8 +502,8 @@ class EmploymentActionResource extends Resource
             ->whereDoesntHave('activeActing', fn (Builder $query) => $query->where('to_position_id', $position->id))
             ->get();
 
-        foreach (['department_id', 'ministry_id'] as $unit) {
-            $nearby = $employee ? $holders->where($unit, $employee->{$unit}) : collect();
+        foreach (array_filter([$employee?->unit_id ? 'unit_id' : null, 'department_id', 'ministry_id']) as $place) {
+            $nearby = $employee ? $holders->where($place, $employee->{$place}) : collect();
 
             if ($nearby->count() === 1) {
                 return $nearby->first()->id;
