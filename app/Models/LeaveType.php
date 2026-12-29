@@ -5,15 +5,16 @@ namespace App\Models;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
 use Illuminate\Database\Eloquent\Model;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Translatable\HasTranslations;
 
-class LeaveType extends Model {
-
+class LeaveType extends Model
+{
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
     use HasTranslations;
 
-    public function getActivitylogOptions(): \Spatie\Activitylog\Support\LogOptions
+    public function getActivitylogOptions(): LogOptions
     {
         return $this->defaultLogOptions()->useLogName('leave');
     }
@@ -36,11 +37,17 @@ class LeaveType extends Model {
         'is_paid' => 'boolean',
     ];
 
-    public function defaultUnits() {
+    /** Annual (vacation) leave, recognised by its English name. */
+    public function isAnnual(): bool
+    {
+        return (bool) preg_match('/annual|vacation/i', $this->getTranslation('name', 'en'));
+    }
+
+    public function defaultUnits()
+    {
         return [
             'HOUR' => 'Hour',
             'DAY' => 'Day',
         ];
     }
-    
 }

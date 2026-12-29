@@ -34,7 +34,7 @@ class LeaveSummaryService
     /**
      * One row per leave type that has a balance or was taken this year.
      *
-     * @return Collection<int, array{type_id: int, name: string, unit: string, tracked: bool, earned: float, used: float, pending: float, available: float, taken_this_year: float, is_annual: bool}>
+     * @return Collection<int, array{type_id: int, name: string, unit: string, tracked: bool, earned: float, long_service: float, adjusted: float, used: float, pending: float, available: float, taken_this_year: float, is_annual: bool}>
      */
     public function balances(Employer $employee): Collection
     {
@@ -64,7 +64,7 @@ class LeaveSummaryService
                     return null;
                 }
 
-                $balance = $tracked ? $this->calculator->getBalance($employee, $type->id) : ['accrued' => 0, 'used' => 0, 'pending' => 0, 'minutes' => 0];
+                $balance = $tracked ? $this->calculator->getBalance($employee, $type->id) : ['accrued' => 0, 'long_service' => 0, 'adjusted' => 0, 'used' => 0, 'pending' => 0, 'minutes' => 0];
                 $unit = $type->default_unit === 'HOUR' ? 'hours' : 'days';
 
                 return [
@@ -73,6 +73,8 @@ class LeaveSummaryService
                     'unit' => $unit,
                     'tracked' => $tracked,
                     'earned' => $this->inUnit($balance['accrued'], $unit),
+                    'long_service' => $this->inUnit($balance['long_service'], $unit),
+                    'adjusted' => $this->inUnit($balance['adjusted'], $unit),
                     'used' => $this->inUnit($balance['used'], $unit),
                     'pending' => $this->inUnit($balance['pending'], $unit),
                     'available' => $this->inUnit($balance['minutes'], $unit),
@@ -212,7 +214,7 @@ class LeaveSummaryService
         $tracked = LeaveType::query()->orderBy('id')->get()
             ->filter(fn (LeaveType $type): bool => (bool) LeavePolicy::resolveFor($employee->ministry_id, $type->id)?->accrual_enabled);
 
-        return ($tracked->first(fn (LeaveType $type): bool => (bool) preg_match('/annual|vacation/i', $type->getTranslation('name', 'en')))
+        return ($tracked->first(fn (LeaveType $type): bool => $type->isAnnual())
             ?? $tracked->firstWhere('default_unit', '!=', 'HOUR'))?->id;
     }
 

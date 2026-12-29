@@ -110,14 +110,18 @@ class SubmitLeaveRequest extends Page implements HasForms
                                     $unit = 'days';
                                 }
 
-                                if ($result['accrued'] === 0) {
+                                if ($result['accrued'] === 0 && $result['adjusted'] === 0) {
                                     return new HtmlString('<span class="text-gray-400">No leave policy accrual configured.</span>');
                                 }
 
                                 $color = $value > 0 ? 'text-success-600' : 'text-danger-600';
                                 $label = ($value >= 0 ? '+' : '')."{$value} {$unit} available";
 
-                                return new HtmlString("<span class=\"font-semibold {$color}\">{$label}</span>");
+                                $longService = $result['long_service'] > 0
+                                    ? ' <span class="text-gray-500">(includes '.round($result['long_service'] / 480, 1).' for long service)</span>'
+                                    : '';
+
+                                return new HtmlString("<span class=\"font-semibold {$color}\">{$label}</span>{$longService}");
                             }),
 
                         Select::make('day_part')
@@ -310,7 +314,7 @@ class SubmitLeaveRequest extends Page implements HasForms
 
         $balance = app(LeaveBalanceCalculator::class)->getBalance($employee, $data['leave_type_id']);
 
-        if ($balance['accrued'] > 0 && $duration['minutes'] > $balance['minutes']) {
+        if (($balance['accrued'] > 0 || $balance['adjusted'] !== 0) && $duration['minutes'] > $balance['minutes']) {
             $leaveType = LeaveType::find($data['leave_type_id']);
             $isHour = $leaveType?->default_unit === 'HOUR';
             $available = $isHour
