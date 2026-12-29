@@ -43,7 +43,7 @@
     {{-- Effect on the balance --}}
     @if ($balance && $balance['tracked'])
         @php
-            $total = max($balance['earned'], $balance['used'] + $balance['pending'], 0.1);
+            $total = max($balance['earned'] + $balance['adjusted'], $balance['used'] + $balance['pending'], 0.1);
             $pct = fn ($value) => max(0, min(100, $value / $total * 100));
         @endphp
         <div @class([
@@ -79,6 +79,9 @@
                 @endif
                 <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-primary-500"></span>This request {{ $fmt($impact['this_request']) }}</span>
                 <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-gray-100 ring-1 ring-gray-300 dark:bg-white/10"></span>Earned this period {{ $fmt($balance['earned']) }}{{ $balance['long_service'] > 0 ? ' (includes '.$fmt($balance['long_service']).' for long service)' : '' }}</span>
+                @if ($balance['adjusted'] != 0)
+                    <span>Adjusted by HR {{ $balance['adjusted'] > 0 ? '+' : '−' }}{{ $fmt(abs($balance['adjusted'])) }}</span>
+                @endif
             </div>
             @if ($impact['exceeds'])
                 <p class="mt-3 flex items-center gap-1.5 font-medium text-danger-700 dark:text-danger-400">
@@ -116,7 +119,7 @@
                             <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
                                 <div class="h-full bg-success-500" style="width: {{ $row['earned'] > 0 ? max(0, min(100, $row['available'] / $row['earned'] * 100)) : 0 }}%"></div>
                             </div>
-                            <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">{{ $fmt($row['used']) }} used · {{ $fmt($row['earned']) }} earned</p>
+                            <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">{{ $fmt($row['used']) }} used · {{ $fmt($row['earned']) }} earned{{ $row['adjusted'] != 0 ? ' · '.($row['adjusted'] > 0 ? '+' : '−').$fmt(abs($row['adjusted'])).' adjusted' : '' }}</p>
                         @else
                             <p class="text-lg font-bold text-gray-950 dark:text-white">{{ $fmt($row['taken_this_year']) }} <span class="text-xs font-normal text-gray-500">{{ $row['unit'] }} taken</span></p>
                             <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">No allowance</p>

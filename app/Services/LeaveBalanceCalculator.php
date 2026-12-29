@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\LeaveAccrualStartRule;
 use App\Enums\LeaveAccrualUnit;
+use App\Enums\LeaveLedgerEntryType;
 use App\Enums\LeaveRequestStatus;
 use App\Models\Employer;
+use App\Models\LeaveLedgerEntry;
 use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
 use App\Settings\LongServiceLeaveSettings;
@@ -19,16 +21,17 @@ class LeaveBalanceCalculator
      * Compute the leave balance for an employee and leave type.
      *
      * Returns:
-     *   - minutes:  net available (accrued - used)
+     *   - minutes:  net available (accrued + adjusted - used)
      *   - days:     same in days
      *   - accrued:  total accrued minutes for current period, including long_service
      *   - long_service: extra annual leave minutes for long service
+     *   - adjusted: minutes HR added or took away in the ledger (negative when taken away)
      *   - used:     minutes from FinalApproved requests in current period
      *   - pending:  minutes from in-flight requests (not yet deducted)
      */
     public function getBalance(Employer $employee, int $leaveTypeId): array
     {
-        $zero = ['minutes' => 0, 'days' => 0.0, 'accrued' => 0, 'long_service' => 0, 'used' => 0, 'pending' => 0];
+        $zero = ['minutes' => 0, 'days' => 0.0, 'accrued' => 0, 'long_service' => 0, 'adjusted' => 0, 'used' => 0, 'pending' => 0];
 
         $policy = LeavePolicy::resolveFor($employee->ministry_id, $leaveTypeId);
 
@@ -60,16 +63,45 @@ class LeaveBalanceCalculator
             ])
             ->sum('duration_minutes');
 
-        $available = $accrued - $used;
+        $adjusted = $this->adjustedMinutes($employee, $leaveTypeId, $periodStart);
+        $available = $accrued + $adjusted - $used;
 
         return [
             'minutes' => $available,
             'days' => round($available / 480, 2),
             'accrued' => $accrued,
             'long_service' => $longService,
+            'adjusted' => $adjusted,
             'used' => $used,
             'pending' => $pending,
         ];
+    }
+
+    /** Whether the employee has a balance for the leave type that can be worked out. */
+    public function hasBalance(Employer $employee, int $leaveTypeId): bool
+    {
+        $policy = LeavePolicy::resolveFor($employee->ministry_id, $leaveTypeId);
+
+        return $policy !== null && $policy->accrual_enabled && $this->resolvePeriodStart($employee, $policy) !== null;
+    }
+
+    /**
+     * Adjustments and expiries in the ledger for the current period. The other ledger entries are history only:
+     * what they record is already worked out from the policy and the leave requests.
+     */
+    private function adjustedMinutes(Employer $employee, int $leaveTypeId, Carbon $periodStart): int
+    {
+        $entries = LeaveLedgerEntry::query()
+            ->where('employer_id', $employee->id)
+            ->where('leave_type_id', $leaveTypeId)
+            ->whereIn('entry_type', [LeaveLedgerEntryType::Adjustment, LeaveLedgerEntryType::Expiry])
+            ->whereDate('occurred_on', '>=', $periodStart->min(Carbon::today()))
+            ->whereDate('occurred_on', '<=', Carbon::today())
+            ->get();
+
+        return (int) $entries->sum(fn (LeaveLedgerEntry $entry): int => $entry->entry_type === LeaveLedgerEntryType::Expiry
+            ? -abs($entry->amount_minutes)
+            : $entry->amount_minutes);
     }
 
     /**

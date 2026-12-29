@@ -110,7 +110,7 @@ class SubmitLeaveRequest extends Page implements HasForms
                                     $unit = 'days';
                                 }
 
-                                if ($result['accrued'] === 0) {
+                                if ($result['accrued'] === 0 && $result['adjusted'] === 0) {
                                     return new HtmlString('<span class="text-gray-400">No leave policy accrual configured.</span>');
                                 }
 
@@ -314,7 +314,7 @@ class SubmitLeaveRequest extends Page implements HasForms
 
         $balance = app(LeaveBalanceCalculator::class)->getBalance($employee, $data['leave_type_id']);
 
-        if ($balance['accrued'] > 0 && $duration['minutes'] > $balance['minutes']) {
+        if (($balance['accrued'] > 0 || $balance['adjusted'] !== 0) && $duration['minutes'] > $balance['minutes']) {
             $leaveType = LeaveType::find($data['leave_type_id']);
             $isHour = $leaveType?->default_unit === 'HOUR';
             $available = $isHour

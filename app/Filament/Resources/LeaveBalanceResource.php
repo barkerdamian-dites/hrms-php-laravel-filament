@@ -2,17 +2,19 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Resources\LeaveBalanceResource\AdjustBalanceAction;
 use App\Filament\Resources\LeaveBalanceResource\LeaveBalanceTable;
 use App\Filament\Resources\LeaveBalanceResource\Pages;
 use App\Models\LeaveBalances;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use UnitEnum;
 
 /**
- * Read only: balances are worked out from the leave policies, hiring dates and approved leave.
+ * Balances are worked out from the leave policies, hiring dates, approved leave and HR's adjustments.
  */
 class LeaveBalanceResource extends Resource
 {
@@ -33,7 +35,10 @@ class LeaveBalanceResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return LeaveBalanceTable::configure($table);
+        return LeaveBalanceTable::configure($table)
+            ->recordActions([
+                AdjustBalanceAction::forRow(fn (HasTable $livewire): ?string => $livewire->getTableFilterState('leave_type')['value'] ?? null),
+            ]);
     }
 
     public static function getPages(): array

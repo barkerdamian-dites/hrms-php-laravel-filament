@@ -11,6 +11,6 @@ class ListLeaveBalances extends ListRecords
 
     public function getSubheading(): string
     {
-        return 'Live balances for the current leave year, the same as employees and approvers see. They follow the leave policies and approved leave.';
+        return 'Live balances for the current leave year, the same as employees and approvers see. They follow the leave policies, approved leave and your adjustments.';
     }
 }

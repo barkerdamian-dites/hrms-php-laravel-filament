@@ -8,6 +8,7 @@ use App\Filament\Employee\Pages\SubmitLeaveRequest;
 use App\Filament\Pages\Reports\LeaveBalanceReport;
 use App\Filament\Resources\LeaveBalanceResource;
 use App\Filament\Resources\LeaveBalanceResource\Pages\ListLeaveBalances;
+use App\Filament\Resources\LeaveLedgerEntryResource\Pages\ListLeaveLedgerEntries;
 use App\Filament\Resources\LeavePolicyResource\Pages\EditLeavePolicy;
 use App\Filament\Resources\LeavePolicyResource\Pages\ListLeavePolicies;
 use App\Filament\Resources\LeaveRequestResource\Pages\ViewLeaveRequest;
@@ -15,11 +16,13 @@ use App\Models\Activity;
 use App\Models\Department;
 use App\Models\Employer;
 use App\Models\EmploymentStatus;
+use App\Models\LeaveLedgerEntry;
 use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\LeaveBalanceCalculator;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -208,4 +211,57 @@ it('shows live balances on the leave balances page and report, for each leave ty
 it('has no way to type in a leave balance', function () {
     expect(LeaveBalanceResource::hasPage('create'))->toBeFalse()
         ->and(LeaveBalanceResource::hasPage('edit'))->toBeFalse();
+});
+
+it('counts ledger adjustments and expiries of the current leave year, and nothing else from the ledger', function () {
+    $entry = fn (string $type, int $days, string $date) => LeaveLedgerEntry::create([
+        'employer_id' => $this->employee->id,
+        'ministry_id' => $this->employee->ministry_id,
+        'leave_type_id' => $this->annual->id,
+        'entry_type' => $type,
+        'amount_minutes' => $days * 480,
+        'occurred_on' => $date,
+    ]);
+
+    $adjustment = $entry('ADJUSTMENT', -2, '2027-03-01');
+    $entry('EXPIRY', 1, '2027-03-01');
+    $entry('ACCRUAL', 50, '2027-03-01');
+    $entry('DEDUCTION', -50, '2027-03-01');
+    $entry('ADJUSTMENT', 50, '2027-02-28');
+    $entry('ADJUSTMENT', 50, '2027-03-02');
+    expect(leaveDaysOf($this->employee, $this->annual))->toBe(22.0)
+        ->and(leaveDaysOf($this->employee, $this->sick))->toBe(20.0);
+
+    $adjustment->delete();
+    expect(leaveDaysOf($this->employee, $this->annual))->toBe(24.0);
+});
+
+it('lets HR add or take away leave from the balances page and the ledger', function () {
+    Livewire::test(ListLeaveBalances::class)
+        ->callAction(TestAction::make('adjustBalance')->table($this->employee), ['direction' => 'take', 'amount' => 2, 'note' => 'Took leave before joining the system'])
+        ->assertHasNoFormErrors()
+        ->assertTableColumnStateSet('adjusted', '-2 days', $this->employee)
+        ->assertTableColumnStateSet('minutes', '23 days', $this->employee);
+
+    $unpaid = LeaveType::create(['name' => ['en' => 'Unpaid Leave'], 'default_unit' => 'DAY', 'is_paid' => false]);
+    Livewire::test(ListLeaveLedgerEntries::class)
+        ->callAction('adjustBalance', ['employer_id' => $this->employee->id, 'leave_type_id' => $unpaid->id, 'direction' => 'add', 'amount' => 1, 'note' => 'x'])
+        ->assertHasFormErrors(['leave_type_id'])
+        ->setActionData(['leave_type_id' => $this->annual->id, 'amount' => 0.5])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    expect(leaveDaysOf($this->employee, $this->annual))->toBe(23.5);
+
+    Filament::setCurrentPanel(Filament::getPanel('employee'));
+    $this->actingAs($this->employee, 'employer');
+    Livewire::test(Dashboard::class)->assertSee('adjusted by HR −1.5');
+});
+
+it('hides the adjust button from people who cannot add ledger entries', function () {
+    $viewer = User::factory()->create();
+    $viewer->givePermissionTo(Permission::firstOrCreate(['name' => 'ViewAny:LeaveBalances', 'guard_name' => 'web']));
+    $this->actingAs($viewer);
+
+    Livewire::test(ListLeaveBalances::class)->assertActionHidden(TestAction::make('adjustBalance')->table($this->employee));
 });

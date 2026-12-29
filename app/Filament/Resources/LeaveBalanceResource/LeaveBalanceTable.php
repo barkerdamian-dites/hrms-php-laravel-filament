@@ -70,6 +70,7 @@ class LeaveBalanceTable
                 $this->amountColumn('accrued', 'Earned'),
                 $this->amountColumn('long_service', 'Long service')
                     ->visible(fn (HasTable $livewire): bool => (bool) $this->type($livewire)?->isAnnual()),
+                $this->amountColumn('adjusted', 'Adjusted'),
                 $this->amountColumn('used', 'Used'),
                 $this->amountColumn('pending', 'Waiting'),
             ])
@@ -111,7 +112,7 @@ class LeaveBalanceTable
                 $isHours = $this->type($livewire)?->default_unit === 'HOUR';
                 $amount = round($this->balance($record, $livewire)[$figure] / ($isHours ? 60 : 480), 1);
 
-                return $amount === 0.0 && in_array($figure, ['long_service', 'pending'], true) ? null : $amount.($isHours ? ' hours' : ' days');
+                return $amount === 0.0 && in_array($figure, ['long_service', 'adjusted', 'pending'], true) ? null : ($figure === 'adjusted' && $amount > 0 ? '+' : '').$amount.($isHours ? ' hours' : ' days');
             });
     }
 

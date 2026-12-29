@@ -73,13 +73,13 @@ class LeaveLedgerEntryResource extends Resource
                         ->native(false)
                         ->options(LeaveLedgerEntryType::labels())
                         ->required()
-                        ->helperText('Accrual = leave added automatically. Deduction = leave used by a request. Adjustment = manual correction by HR. Reversal = undoing a previous entry. Expiry = leave removed because it expired.'),
+                        ->helperText('Adjustment (a correction by HR) and Expiry change the balance in the leave year they fall in. Accrual, Deduction and Reversal are history only: earned leave comes from the leave policy, and used leave from approved requests.'),
                     TextInput::make('amount_minutes')
                         ->label('Amount')
                         ->numeric()
                         ->required()
                         ->suffix('min')
-                        ->helperText('In minutes. 480 = 1 full day (8 hrs). Use positive numbers — the entry type above determines whether this adds or removes leave.'),
+                        ->helperText('In minutes. 480 = 1 full day (8 hrs). For an adjustment, use a minus sign to take leave away, e.g. -480.'),
                 ]),
                 Grid::make(2)->schema([
                     DatePicker::make('occurred_on')
