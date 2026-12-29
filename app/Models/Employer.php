@@ -16,6 +16,7 @@ use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Activitylog\Support\LogOptions;
@@ -120,6 +121,24 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     public function compensations()
     {
         return $this->hasMany(EmployerCompensation::class);
+    }
+
+    /** The salary being paid today, or the next one to start. */
+    public function currentCompensation(): ?EmployerCompensation
+    {
+        $running = $this->compensations()
+            ->where(fn ($query) => $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', today()))
+            ->orderBy('effective_from')
+            ->orderBy('id')
+            ->get();
+
+        return $running->last(fn (EmployerCompensation $compensation): bool => $compensation->effective_from->lte(today())) ?? $running->first();
+    }
+
+    /** Only where this employee differs from their position; AllowanceService works out what they get. */
+    public function allowances(): HasMany
+    {
+        return $this->hasMany(EmployerAllowance::class);
     }
 
     public function employmentActions()

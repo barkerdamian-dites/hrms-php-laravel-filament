@@ -9,6 +9,7 @@ use App\Enums\MaritalStatus;
 use App\Enums\PayBasis;
 use App\Filament\Concerns\HasTranslatableFields;
 use App\Filament\Pages\SalaryProgressionSettingsPage;
+use App\Filament\Resources\AllowanceResource\AllowanceCards;
 use App\Filament\Resources\EmployerResource\Pages;
 use App\Filament\Resources\EmployerResource\RelationManagers;
 use App\Models\Employer;
@@ -408,6 +409,7 @@ class EmployerResource extends Resource
                                                 Text::make(fn (Get $get): string => SalaryScaleResource::amountLabel($get('salary_grade'), $get('salary_step')))
                                                     ->columnSpanFull(),
                                             ]),
+                                        AllowanceCards::forEmployee(),
                                     ]),
 
                             ]),

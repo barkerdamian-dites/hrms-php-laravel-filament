@@ -53,7 +53,7 @@ class CompensationsRelationManager extends RelationManager
                     ->searchable()
                     ->preload()
                     ->required()
-                    ->helperText('The pay template to use. Only active structures are shown. The structure defines which allowances and deductions apply on top of the basic salary.'),
+                    ->helperText('The pay template to use. Only active structures are shown. The structure defines the deductions. Allowances are set on the position and under Pay on the employee.'),
                 Select::make('currency_code')
                     ->native(false)
                     ->label('Currency')
@@ -66,7 +66,7 @@ class CompensationsRelationManager extends RelationManager
                     ->numeric()
                     ->minValue(0.01)
                     ->required()
-                    ->helperText('The employee\'s base monthly salary. All percentage-based items in the salary structure are calculated from this number (e.g. a 10% housing allowance = 10% of this amount).'),
+                    ->helperText('The employee\'s base monthly salary. Percentage allowances and deductions are calculated from this number (e.g. a 10% housing allowance = 10% of this amount).'),
                 DatePicker::make('effective_from')
                     ->native(false)
                     ->required()

@@ -3,8 +3,10 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Resources\AllowanceResource\AllowanceCards;
 use App\Filament\Resources\PositionResource\Pages;
 use App\Models\Position;
+use App\Models\PositionAllowance;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Closure;
@@ -34,7 +36,7 @@ class PositionResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->schema(static::fields());
+        return $schema->schema([...static::fields(), AllowanceCards::forPosition()]);
     }
 
     /**
@@ -66,7 +68,7 @@ class PositionResource extends Resource
                 ->relationship('salaryStructure', 'name', fn (Builder $query) => $query->where('is_active', true))
                 ->native(false)
                 ->preload()
-                ->helperText('Allowances and deductions for this position. Used for anyone appointed to it, including while acting in it.'),
+                ->helperText('Deductions for this position. Used for anyone appointed to it, including while acting in it.'),
             Select::make('roles')
                 ->label('System access')
                 ->relationship('roles', 'name', fn (Builder $query) => $query->where('name', '!=', Utils::getSuperAdminName()))
@@ -96,6 +98,7 @@ class PositionResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('allowances.allowance'))
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
@@ -111,6 +114,12 @@ class PositionResource extends Resource
                     ->label('Default grade')
                     ->placeholder('—')
                     ->sortable(),
+                TextColumn::make('allowances.allowance.name')
+                    ->label('Allowances')
+                    ->state(fn (Position $record): array => $record->allowances->map(fn (PositionAllowance $row): string => $row->allowance->getTranslation('name', 'en'))->all())
+                    ->badge()
+                    ->color('gray')
+                    ->placeholder('—'),
                 TextColumn::make('roles.name')
                     ->label('System access')
                     ->formatStateUsing(fn (string $state): string => Str::headline($state))
