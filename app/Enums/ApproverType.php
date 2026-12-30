@@ -19,7 +19,7 @@ enum ApproverType: string implements HasLabel
     {
         return match ($this) {
             self::DirectManager => 'Employee\'s direct manager',
-            self::Role => 'Anyone with a role',
+            self::Role => 'Someone with a role',
             self::User => 'A specific user',
         };
     }

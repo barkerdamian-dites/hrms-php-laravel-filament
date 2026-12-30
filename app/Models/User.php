@@ -10,6 +10,8 @@ use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -92,6 +94,28 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
     public function roles()
     {
         return $this->morphToMany(Role::class, 'model', 'model_has_roles', 'model_id', 'role_id');
+    }
+
+    protected static function booted(): void
+    {
+        // The employee with the same email address is the person behind this login.
+        static::saved(function (User $user): void {
+            if ((! $user->wasRecentlyCreated && ! $user->wasChanged('email')) || $user->employer()->exists()) {
+                return;
+            }
+
+            Employer::query()->whereNull('user_id')->whereRaw('lower(email) = ?', [Str::lower(trim((string) $user->email))])->first()
+                ?->update(['user_id' => $user->id]);
+
+            $user->unsetRelation('employer');
+        });
+    }
+
+    /** Email addresses are the same whatever their capitals. */
+    #[Scope]
+    protected function withEmail(Builder $query, ?string $email): void
+    {
+        $query->whereRaw('lower(email) = ?', [Str::lower(trim((string) $email))]);
     }
 
     /** The employee record this login belongs to, if any. */

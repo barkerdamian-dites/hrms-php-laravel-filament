@@ -5,13 +5,13 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
 use BackedEnum;
+use Filament\Actions;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Actions;
-use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -52,7 +52,7 @@ class UserResource extends Resource
                     ->required()
                     ->unique(ignoreRecord: true)
                     ->maxLength(255)
-                    ->helperText('Used to log in. Must be unique across all users.'),
+                    ->helperText('Used to log in. Use the same address as on their employee record, so GovHR knows who they are and where they work.'),
                 TextInput::make('password')
                     ->password()
                     ->dehydrateStateUsing(fn ($state) => Hash::make($state))
@@ -67,25 +67,31 @@ class UserResource extends Resource
                     ->relationship('roles', 'name')
                     ->native(false)
                     ->label('Roles')
-                    ->helperText('Roles control what this user can see and do in the system. Assign the role that matches their responsibilities (e.g. HR, Manager, Admin).')
+                    ->helperText('Roles control what this user can see and do in the system. Assign the role that matches their responsibilities (e.g. HR, Manager, Admin).'),
             ]);
     }
 
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with(['employer.department', 'employer.unit', 'employer.ministry']))
             ->columns([
                 TextColumn::make('id')
                     ->sortable(),
                 ImageColumn::make('avatar')
                     ->circular()
-                    ->defaultImageUrl(fn ($record) => 'https://ui-avatars.com/api/?name=' . urlencode($record->name) . '&color=7F9CF5&background=EBF4FF'),
+                    ->defaultImageUrl(fn ($record) => 'https://ui-avatars.com/api/?name='.urlencode($record->name).'&color=7F9CF5&background=EBF4FF'),
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('email')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('employer.full_name')
+                    ->label('Employee')
+                    ->state(fn (User $record): ?string => $record->employer?->getTranslation('full_name', 'en'))
+                    ->description(fn (User $record): ?string => $record->employer?->workplace())
+                    ->placeholder('No employee with this email'),
                 TextColumn::make('email_verified_at')
                     ->label('Verified')
                     ->dateTime()
@@ -100,7 +106,7 @@ class UserResource extends Resource
             ->recordActions([
                 Actions\EditAction::make(),
                 Impersonate::make()
-                    ->redirectTo(route('filament.admin.home'))
+                    ->redirectTo(route('filament.admin.home')),
             ])
             ->toolbarActions([])
             ->defaultSort('id', 'desc');
@@ -116,12 +122,13 @@ class UserResource extends Resource
     }
 
     // Global search configuration
-    
+
     protected static bool $isGloballySearchable = true;
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    public static function getGloballySearchableAttributes(): array {
+    public static function getGloballySearchableAttributes(): array
+    {
         return ['name', 'email'];
     }
 

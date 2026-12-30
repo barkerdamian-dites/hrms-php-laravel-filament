@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ApprovalRole;
 use App\Enums\ApprovalStatus;
 use App\Enums\LeaveRequestStatus;
+use App\Enums\RoleScope;
 use App\Models\Employer;
 use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
@@ -19,11 +20,12 @@ use Spatie\Permission\Models\Role;
 /**
  * Runs a submitted leave request through the employee's leave approval chain, one step at a time.
  * Position steps are decided by whoever holds (or is acting in) the position when the step is reached,
- * unit head steps by whoever heads the unit, person steps by that person or whoever is acting for them, and role steps by anyone with the role.
+ * unit head steps by whoever heads the unit, person steps by that person or whoever is acting for them, and role steps by
+ * someone with the role (anyone, or only in the employee's own ministry or department).
  */
 class LeaveApprovalService
 {
-    public function __construct(private LeaveApprovalChain $chain) {}
+    public function __construct(private LeaveApprovalChain $chain, private RoleApprovers $roleApprovers) {}
 
     /** Create the approval steps for a submitted request, or approve it at once when it needs no approval. */
     public function start(LeaveRequest $request): void
@@ -44,7 +46,7 @@ class LeaveApprovalService
 
                 $request->approvals()->create([
                     'step' => $index + 1,
-                    'name' => $description['title'].($description['unit'] && $type === LeaveApprovalChain::TYPE_POSITION ? ' · '.$description['unit'] : '')
+                    'name' => $description['title'].($description['unit'] && ($type === LeaveApprovalChain::TYPE_POSITION || ($type === LeaveApprovalChain::TYPE_ROLE && $this->roleApprovers->isLimited($step))) ? ' · '.$description['unit'] : '')
                         .($stage === LeaveApprovalChain::STAGE_FALLBACK ? ' (nobody else could approve)' : ''),
                     'role' => $stage === LeaveApprovalChain::STAGE_CHAIN ? ApprovalRole::Manager : ApprovalRole::Final,
                     'approver_type' => $type,
@@ -54,6 +56,7 @@ class LeaveApprovalService
                     'ministry_id' => $step['ministry_id'] ?? null,
                     'manager_employer_id' => $step['employer_id'] ?? null,
                     'role_id' => $step['role_id'] ?? null,
+                    'role_scope' => RoleScope::of($step['role_scope'] ?? null)->value,
                     'status' => $nobody ? ApprovalStatus::Skipped : ApprovalStatus::Pending,
                     'comment' => $nobody ? 'Skipped: nobody could approve this step when the request was submitted.' : null,
                     'action_at' => $nobody ? now() : null,
@@ -88,7 +91,7 @@ class LeaveApprovalService
         }
 
         if ($approval->approver_type === LeaveApprovalChain::TYPE_ROLE) {
-            return $actor instanceof User && $approval->role_id !== null && $actor->roles->contains('id', $approval->role_id);
+            return $actor instanceof User && $this->roleApprovers->matches($actor, $this->stepOf($approval));
         }
 
         return $employee !== null && $this->chain->approversFor($this->stepOf($approval))->contains('id', $employee->id);
@@ -154,6 +157,7 @@ class LeaveApprovalService
             'ministry_id' => $approval->ministry_id,
             'employer_id' => $approval->manager_employer_id,
             'role_id' => $approval->role_id,
+            'role_scope' => $approval->role_scope,
         ];
     }
 

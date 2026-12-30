@@ -30,7 +30,7 @@ class PositionAccessService
 
             foreach (array_diff($wanted, $held) as $roleId) {
                 $user->roles()->attach($roleId);
-                DB::table('position_role_grants')->insert(['user_id' => $user->id, 'role_id' => $roleId, 'created_at' => now(), 'updated_at' => now()]);
+                DB::table('position_role_grants')->updateOrInsert(['user_id' => $user->id, 'role_id' => $roleId], ['created_at' => now(), 'updated_at' => now()]);
             }
 
             foreach (array_diff($granted, $wanted) as $roleId) {
@@ -41,6 +41,19 @@ class PositionAccessService
 
         $user->unsetRelation('roles');
         $user->forgetCachedPermissions();
+    }
+
+    /**
+     * After the user form is saved: roles chosen there on a new login count as given by hand, and any the position
+     * gives are put back if the form took them away.
+     *
+     * @param  array<int, int|string>  $chosenRoleIds
+     */
+    public function syncAfterForm(User $user, array $chosenRoleIds = []): void
+    {
+        DB::table('position_role_grants')->where('user_id', $user->id)->whereIn('role_id', $chosenRoleIds)->delete();
+
+        $this->syncUser($user);
     }
 
     public function syncEmployer(Employer $employer): void

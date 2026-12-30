@@ -28,7 +28,7 @@ use LogicException;
  */
 class EmploymentActionService
 {
-    public function __construct(private SalaryScaleService $salaryScale, private PositionAccessService $access) {}
+    public function __construct(private SalaryScaleService $salaryScale, private PositionAccessService $access, private RoleApprovers $roleApprovers) {}
 
     /**
      * Create the action and its approval steps from the matching workflow.
@@ -70,7 +70,11 @@ class EmploymentActionService
                     'step' => $step->step,
                     'name' => $step->name,
                     'approver_type' => $step->approver_type,
-                    'role_id' => $step->role_id,
+                    ...($step->approver_type === ApproverType::Role ? $this->roleApprovers->place(
+                        ['role_id' => $step->role_id, 'role_scope' => $step->role_scope],
+                        $employer->ministry_id,
+                        $employer->department_id,
+                    ) : []),
                     'user_id' => $step->user_id,
                     'manager_employer_id' => $managerId,
                     'status' => $hasNoManager ? ApprovalStatus::Skipped : ApprovalStatus::Pending,
@@ -114,7 +118,7 @@ class EmploymentActionService
         }
 
         return match ($approval->approver_type) {
-            ApproverType::Role => $approval->role_id !== null && $actor->roles->contains('id', $approval->role_id),
+            ApproverType::Role => $this->roleApprovers->matches($actor, $approval->roleStep()),
             ApproverType::User => in_array($approval->user_id, $actor->coveredUserIds(), true),
             ApproverType::DirectManager => in_array($approval->manager_employer_id, $actor->managerEmployerIds(), true),
         };

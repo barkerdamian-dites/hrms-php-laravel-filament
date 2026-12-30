@@ -9,6 +9,7 @@ use App\Models\Ministry;
 use App\Models\Position;
 use App\Models\SalaryStructure;
 use App\Models\Shift;
+use App\Models\User;
 use Database\Seeders\Support\Demo;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -74,6 +75,13 @@ class EmployerSeeder extends Seeder
         }
     }
 
+    /** The demo logins have short addresses, so they are linked here instead of by email. */
+    private const LOGINS = [
+        'aram.kamal@hrms.test' => 'admin@hrms.test',
+        'shirin.osman@hrms.test' => 'hr@hrms.test',
+        'layla.hussein@hrms.test' => 'viewer@hrms.test',
+    ];
+
     private function createEmployer(int $key, array $person): Employer
     {
         $hireDate = Carbon::parse($person['hired']);
@@ -83,6 +91,7 @@ class EmployerSeeder extends Seeder
             'full_name' => Demo::t($person['en'], $person['ckb'], $person['ar']),
             'genre' => $person['gender'],
             'email' => $person['email'],
+            'user_id' => isset(self::LOGINS[$person['email']]) ? User::where('email', self::LOGINS[$person['email']])->value('id') : null,
             'password' => 'password',
             'phone_number_1' => $person['phone'],
             'phone_number_2' => null,

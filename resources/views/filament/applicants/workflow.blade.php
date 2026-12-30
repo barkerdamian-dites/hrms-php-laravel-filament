@@ -45,7 +45,7 @@
                     @if ($index === $shortlistedAt)
                         <span class="flex items-center gap-1 text-xs font-medium text-primary-700 dark:text-primary-400"><x-filament::icon icon="heroicon-m-star" class="size-3.5" /> Shortlisted: details requested</span>
                     @endif
-                    <span class="text-xs text-gray-700 dark:text-gray-300">{{ $stage['title'] }}@if ($stage['unit'] && $stage['type'] !== 'role')<span class="text-gray-500 dark:text-gray-400"> · {{ $stage['unit'] }}</span>@endif</span>
+                    <span class="text-xs text-gray-700 dark:text-gray-300">{{ $stage['title'] }}@if ($stage['unit'])<span class="text-gray-500 dark:text-gray-400"> · {{ $stage['unit'] }}</span>@endif</span>
                     @if (! empty($stage['decided_by']))
                         <span class="text-xs text-gray-500 dark:text-gray-400">By {{ $stage['decided_by'] }}, {{ $stage['decided_at']?->format('j M Y, g:i A') }}</span>
                     @elseif ($stage['people'] && in_array($stage['state'], [null, 'current', 'pending'], true))

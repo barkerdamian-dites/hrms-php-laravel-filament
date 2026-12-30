@@ -192,9 +192,10 @@ class HiringWorkflowResource extends Resource
                 ->visible(fn (Get $get): bool => $get('type') === LeaveApprovalChain::TYPE_ROLE)
                 ->native(false)
                 ->options(fn (): array => Role::where('guard_name', 'web')->orderBy('name')->get()->mapWithKeys(fn (Role $role): array => [$role->id => Str::headline($role->name)])->all())
-                ->helperText('Anyone whose admin login has this role can decide.')
+                ->helperText('Decided by someone whose admin login has this role.')
                 ->required()
                 ->live(),
+            ApprovalWorkflowResource::roleScopeSelect('job opening', fn (Get $get): bool => $get('type') === LeaveApprovalChain::TYPE_ROLE),
         ];
     }
 

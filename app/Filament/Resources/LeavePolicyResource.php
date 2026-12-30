@@ -220,14 +220,16 @@ class LeavePolicyResource extends Resource
                             ->helperText(fn (Get $get): string => match ($get('final_approver')) {
                                 LeavePolicy::FINAL_UNIT_HEAD => 'Approval stops with the head of the employee\'s department or ministry.',
                                 LeavePolicy::FINAL_POSITION => 'After the employee\'s chain, whoever holds this position (or is acting in it) gives final approval.',
-                                default => 'After the employee\'s chain, anyone with this role gives final approval.',
+                                default => 'After the employee\'s chain, someone with this role gives final approval.',
                             }),
                         Select::make('final_role_id')
                             ->label('Role')
                             ->visible(fn (Get $get): bool => $get('requires_approval') && $get('final_approver') === LeavePolicy::FINAL_ROLE)
                             ->native(false)
                             ->options(fn (): array => Role::query()->where('name', '!=', Utils::getSuperAdminName())->orderBy('name')->get()->mapWithKeys(fn (Role $role): array => [$role->id => Str::headline($role->name)])->all())
+                            ->live()
                             ->required(),
+                        ApprovalWorkflowResource::roleScopeSelect('employee', fn (Get $get): bool => $get('requires_approval') && $get('final_approver') === LeavePolicy::FINAL_ROLE, 'final_role_scope', 'final_role_id'),
                         Grid::make(['default' => 1, 'sm' => 3])
                             ->visible(fn (Get $get): bool => $get('requires_approval') && $get('final_approver') === LeavePolicy::FINAL_POSITION)
                             ->schema([
