@@ -269,7 +269,7 @@ class Applicant extends Model
     /**
      * Create an employee record from this applicant with the details and documents they supplied.
      *
-     * @param  array{email: string, phone_number_1: string, genre: string, date_of_birth: string, marital_status: string, hire_date: string, department_id?: int|null, unit_id?: int|null, position_id?: int|null, ministry_id?: int|null, employment_status_id?: int|null}  $attributes
+     * @param  array{email: string, phone_number_1: string, genre: string, date_of_birth: string, marital_status: string, hire_date: string, department_id?: int|null, unit_id?: int|null, position_id?: int|null, ministry_id?: int|null, employment_status_id?: int|null, employee_number?: string|null, file_reference?: string|null, career_stream?: string|null}  $attributes
      */
     public function convertToEmployee(array $attributes): Employer
     {

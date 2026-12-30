@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\CareerStream;
 use App\Enums\DocumentType;
 use App\Enums\EmergencyContactRelation;
 use App\Enums\Gender;
@@ -42,7 +43,9 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
 use UnitEnum;
@@ -240,6 +243,12 @@ class EmployerResource extends Resource
                         Tab::make('Employment Information')
                             ->icon(Heroicon::Briefcase)
                             ->schema([
+                                Section::make('Employee Record')
+                                    ->icon(Heroicon::Identification)
+                                    ->schema([
+                                        Grid::make(['default' => 1, 'md' => 3])->schema(static::identifierFields()),
+                                    ]),
+
                                 Section::make('Assignment')
                                     ->icon(Heroicon::BuildingOffice2)
                                     ->schema([
@@ -522,6 +531,56 @@ class EmployerResource extends Resource
             : $defaultText.' Updated automatically when people join, move or leave.';
     }
 
+    /**
+     * Employee ID, file reference and career stream, also asked for when an applicant is hired.
+     *
+     * @return array<int, TextInput>
+     */
+    public static function identifierFields(): array
+    {
+        return [
+            TextInput::make('employee_number')
+                ->label('Employee ID')
+                ->trim()
+                ->maxLength(50)
+                ->unique(Employer::class, 'employee_number', ignorable: fn (?Model $record): ?Employer => $record instanceof Employer ? $record : null, ignoreRecord: false)
+                ->validationMessages(['unique' => 'This employee ID already belongs to another employee.']),
+            TextInput::make('file_reference')
+                ->label('File reference number')
+                ->trim()
+                ->maxLength(100)
+                ->helperText('Where their physical file is kept.'),
+            TextInput::make('career_stream')
+                ->label('Career stream')
+                ->trim()
+                ->maxLength(2)
+                ->datalist(CareerStream::commonCodes())
+                ->regex(CareerStream::PATTERN)
+                ->validationMessages(['regex' => 'Enter M, E, T or S followed by a number, e.g. T2.'])
+                ->helperText('A letter and a level, e.g. T2. M is Management, E is Executive, T is Technical and S is Support.'),
+        ];
+    }
+
+    public static function careerStreamColumn(): TextColumn
+    {
+        return TextColumn::make('career_stream')
+            ->label('Career stream')
+            ->placeholder('—')
+            ->tooltip(fn (Employer $record): ?string => CareerStream::describe($record->career_stream))
+            ->searchable()
+            ->sortable()
+            ->toggleable();
+    }
+
+    public static function careerStreamFilter(): SelectFilter
+    {
+        return SelectFilter::make('career_stream')
+            ->label('Career stream')
+            ->native(false)
+            ->options(CareerStream::labels())
+            ->query(fn (Builder $query, array $data): Builder => $query->when($data['value'] ?? null, fn (Builder $query, string $letter): Builder => $query->where('career_stream', 'like', "{$letter}%")));
+    }
+
     public static function isOnScale(mixed $payBasis): bool
     {
         return ($payBasis instanceof PayBasis ? $payBasis : PayBasis::tryFrom((string) $payBasis)) === PayBasis::Scale;
@@ -531,10 +590,11 @@ class EmployerResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('id')
-                    ->label('ID')
-                    ->sortable()
+                TextColumn::make('employee_number')
+                    ->label('Employee ID')
+                    ->placeholder('—')
                     ->searchable()
+                    ->sortable()
                     ->toggleable(),
                 ImageColumn::make('profile_picture')
                     ->label('Photo')
@@ -577,6 +637,13 @@ class EmployerResource extends Resource
                     ->sortable()
                     ->searchable()
                     ->toggleable(),
+                static::careerStreamColumn(),
+                TextColumn::make('file_reference')
+                    ->label('File ref. no.')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('employmentStatus.code')
                     ->label('Status')
                     ->badge()
@@ -631,6 +698,7 @@ class EmployerResource extends Resource
                     ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('name', 'en'))
                     ->searchable()
                     ->preload(),
+                static::careerStreamFilter(),
                 SelectFilter::make('marital_status')
                     ->options(MaritalStatus::labels())
                     ->searchable()
@@ -911,7 +979,7 @@ class EmployerResource extends Resource
 
     public static function getGloballySearchableAttributes(): array
     {
-        return ['full_name', 'email', 'phone_number_1', 'phone_number_2'];
+        return ['full_name', 'employee_number', 'file_reference', 'email', 'phone_number_1', 'phone_number_2'];
     }
 
     protected static ?bool $isGlobalSearchForcedCaseInsensitive = true;

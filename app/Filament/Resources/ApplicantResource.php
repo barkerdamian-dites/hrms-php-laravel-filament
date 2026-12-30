@@ -556,6 +556,7 @@ class ApplicantResource extends Resource
             ->schema([
                 Grid::make(2)
                     ->schema([
+                        ...EmployerResource::identifierFields(),
                         TextInput::make('email')
                             ->email()
                             ->required()
