@@ -70,7 +70,9 @@ class LeavePolicyResource extends Resource
                                 },
                             ])
                             ->searchable()
-                            ->preload(),
+                            ->preload()
+                            ->live()
+                            ->afterStateUpdated(fn (?string $state, Get $get, Set $set) => $set('accrual_unit', self::accrualUnit($get)?->countedIn(LeaveType::find($state)?->default_unit === 'HOUR')->value)),
                         Toggle::make('for_one_ministry')
                             ->label('Just for one ministry')
                             ->helperText('Off: the policy applies across all of government. On: it replaces the government-wide policy for one ministry only.')
@@ -98,17 +100,34 @@ class LeavePolicyResource extends Resource
                             ->reactive()
                             ->columnSpanFull()
                             ->helperText('Turn on so employees automatically get a leave balance. Turn off for leave types with no balance limit, like unpaid leave.'),
+                        ToggleButtons::make('accrual_unit')
+                            ->label('How is it given?')
+                            ->options(fn (Get $get): array => LeaveAccrualUnit::choices(self::accrualUnit($get)?->isHours() ?? LeaveType::find($get('leave_type_id'))?->default_unit === 'HOUR'))
+                            ->icons(fn (ToggleButtons $component): array => array_combine(array_keys($component->getOptions()), [Heroicon::Gift, Heroicon::CalendarDays]))
+                            ->inline()
+                            ->nullable()
+                            ->required(fn ($get) => $get('accrual_enabled'))
+                            ->live()
+                            ->afterStateUpdated(function (mixed $state, mixed $old, Get $get, Set $set): void {
+                                [$from, $to] = [self::toAccrualUnit($old), self::toAccrualUnit($state)];
+
+                                if ($from && $to && $from->isUpfront() !== $to->isUpfront() && is_numeric($get('accrual_rate'))) {
+                                    $set('accrual_rate', $to->isUpfront() ? round($get('accrual_rate') * 12, 2) : round($get('accrual_rate') / 12, 4));
+                                }
+                            })
+                            ->columnSpanFull()
+                            ->helperText('All at once: the full amount is there from the first day of each leave year. A part each month: it builds up after each full month, starting from 0 each year.'),
                         TextInput::make('accrual_rate')
+                            ->label(fn (Get $get): string => match (self::accrualUnit($get)) {
+                                LeaveAccrualUnit::DayPerYear => 'Days each year',
+                                LeaveAccrualUnit::HourPerYear => 'Hours each year',
+                                LeaveAccrualUnit::DayPerMonth => 'Days each month',
+                                LeaveAccrualUnit::HourPerMonth => 'Hours each month',
+                                default => 'Amount',
+                            })
                             ->numeric()
                             ->nullable()
-                            ->required(fn ($get) => $get('accrual_enabled'))
-                            ->helperText('How many days (or hours) the employee gets. e.g. 21 = 21 days per year.'),
-                        Select::make('accrual_unit')
-                            ->native(false)
-                            ->options(LeaveAccrualUnit::labels())
-                            ->nullable()
-                            ->required(fn ($get) => $get('accrual_enabled'))
-                            ->helperText('"Days per Year" gives all days at once every year. "Days per Month" gives a small amount each month — better for new hires joining mid-year.'),
+                            ->required(fn ($get) => $get('accrual_enabled')),
                         Select::make('accrual_start_rule')
                             ->native(false)
                             ->options(LeaveAccrualStartRule::labels())
@@ -130,16 +149,16 @@ class LeavePolicyResource extends Resource
                             ->nullable()
                             ->helperText('The most leave an employee can earn in one year. Leave empty for no limit.'),
                     ])
-                    ->columns(3),
+                    ->columns(['default' => 1, 'xl' => 2]),
 
                 Section::make('Carryover Settings')
                     ->compact()
-                    ->description('What happens to unused leave at year-end? By default it expires. Turn on carryover to let employees keep some or all of it for next year.')
+                    ->description('What happens to unused leave when an employee\'s leave year ends? By default it expires. Turn on carryover to let employees keep some or all of it for next year.')
                     ->schema([
                         Toggle::make('carryover_enabled')
                             ->label('Enable Carryover')
                             ->reactive()
-                            ->helperText('Off = unused leave expires at year-end. On = unused leave rolls over to next year.'),
+                            ->helperText('Off = unused leave expires when the leave year ends. On = it is added to the next leave year automatically.'),
                         TextInput::make('carryover_cap')
                             ->label('Carryover Cap (days)')
                             ->numeric()
@@ -150,7 +169,7 @@ class LeavePolicyResource extends Resource
                             ->placeholder('03-31')
                             ->nullable()
                             ->rules(['nullable', 'regex:/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/'])
-                            ->helperText('Carried days expire on this date. e.g. 03-31 = employees must use them before March 31st. Leave empty if carried leave never expires.'),
+                            ->helperText('Carried days expire on this date. e.g. 03-31 = employees can use them up to and including 31 March. Leave empty if carried leave never expires.'),
                     ])
                     ->columns(1),
 
@@ -245,6 +264,16 @@ class LeavePolicyResource extends Resource
             ]);
     }
 
+    private static function accrualUnit(Get $get): ?LeaveAccrualUnit
+    {
+        return self::toAccrualUnit($get('accrual_unit'));
+    }
+
+    private static function toAccrualUnit(mixed $state): ?LeaveAccrualUnit
+    {
+        return $state instanceof LeaveAccrualUnit ? $state : LeaveAccrualUnit::tryFrom((string) $state);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -263,6 +292,18 @@ class LeavePolicyResource extends Resource
                     ->label('Accrual')
                     ->boolean()
                     ->sortable(),
+                TextColumn::make('accrual_unit')
+                    ->label('Given')
+                    ->state(function (LeavePolicy $record): ?string {
+                        if (! $record->accrual_enabled || ! $record->accrual_unit) {
+                            return null;
+                        }
+
+                        $amount = (float) $record->accrual_rate.' '.Str::plural($record->accrual_unit->isHours() ? 'hour' : 'day', (float) $record->accrual_rate === 1.0 ? 1 : 2);
+
+                        return $amount.($record->accrual_unit->isUpfront() ? ' at the start of each year' : ' each month');
+                    })
+                    ->placeholder('—'),
                 TextColumn::make('annual_cap')
                     ->sortable()
                     ->placeholder('—'),
