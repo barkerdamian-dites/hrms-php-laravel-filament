@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Concerns\HeadOfEstimates;
 use App\Filament\Resources\EmployerResource;
 use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
@@ -79,6 +80,7 @@ class EmployeeReport extends Page implements HasTable
                     ->searchable()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                HeadOfEstimates::employeeColumn(),
                 TextColumn::make('hire_date')
                     ->label('Hire Date')
                     ->date()
@@ -114,6 +116,7 @@ class EmployeeReport extends Page implements HasTable
                     ->searchable()
                     ->preload(),
                 EmployerResource::careerStreamFilter(),
+                HeadOfEstimates::employeeFilter(),
                 SelectFilter::make('employment_status_id')
                     ->label('Employment Status')
                     ->relationship('employmentStatus', 'name')

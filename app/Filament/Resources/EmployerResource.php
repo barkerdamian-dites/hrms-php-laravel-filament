@@ -9,6 +9,7 @@ use App\Enums\Gender;
 use App\Enums\MaritalStatus;
 use App\Enums\PayBasis;
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Concerns\HeadOfEstimates;
 use App\Filament\Pages\SalaryProgressionSettingsPage;
 use App\Filament\Resources\AllowanceResource\AllowanceCards;
 use App\Filament\Resources\EmployerResource\Pages;
@@ -343,6 +344,7 @@ class EmployerResource extends Resource
                                                     ->unique(ignoreRecord: true)
                                                     ->validationMessages(['unique' => 'This login already belongs to another employee.'])
                                                     ->helperText('Filled in automatically when a login has the same email address. Choose one only if theirs is different. It gets the system access of their position, and of any position they are acting in.'),
+                                                Text::make(fn (Get $get): string => static::paidFromLabel($get))->columnSpanFull(),
                                             ]),
                                     ]),
 
@@ -561,6 +563,21 @@ class EmployerResource extends Resource
         ];
     }
 
+    /** Follows the ministry, department and unit chosen in the form, before they are saved. */
+    private static function paidFromLabel(Get $get): string
+    {
+        $place = (new Employer)->forceFill([
+            'ministry_id' => $get('ministry_id'),
+            'department_id' => $get('department_id'),
+            'unit_id' => $get('unit_id'),
+        ]);
+        $source = $place->headOfEstimatesSource();
+
+        return $source
+            ? "Head of estimates: {$source->head_of_estimates}, from {$source->displayName()}."
+            : 'Head of estimates: none set for where they work.';
+    }
+
     public static function careerStreamColumn(): TextColumn
     {
         return TextColumn::make('career_stream')
@@ -589,6 +606,7 @@ class EmployerResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['ministry', 'department', 'unit']))
             ->columns([
                 TextColumn::make('employee_number')
                     ->label('Employee ID')
@@ -644,6 +662,7 @@ class EmployerResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                HeadOfEstimates::employeeColumn()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('employmentStatus.code')
                     ->label('Status')
                     ->badge()
@@ -699,6 +718,7 @@ class EmployerResource extends Resource
                     ->searchable()
                     ->preload(),
                 static::careerStreamFilter(),
+                HeadOfEstimates::employeeFilter(),
                 SelectFilter::make('marital_status')
                     ->options(MaritalStatus::labels())
                     ->searchable()

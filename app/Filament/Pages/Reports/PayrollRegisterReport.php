@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Enums\SalaryItemType;
+use App\Filament\Concerns\HeadOfEstimates;
 use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
 use App\Models\EmployerCompensation;
@@ -72,6 +73,7 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->label('Ministry')
                     ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
+                HeadOfEstimates::employeeColumn(),
                 TextColumn::make('basic_salary')
                     ->label('Basic Salary')
                     ->getStateUsing(fn ($record) => $this->getActiveCompensation($record)?->basic_salary ?? 0)
@@ -133,6 +135,7 @@ class PayrollRegisterReport extends Page implements HasTable
                     ->searchable()
                     ->preload(),
                 UnitResource::filter(),
+                HeadOfEstimates::employeeFilter(),
             ])
             ->defaultSort('id');
     }
