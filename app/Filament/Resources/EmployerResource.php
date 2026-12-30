@@ -333,7 +333,7 @@ class EmployerResource extends Resource
                                                     ->preload()
                                                     ->unique(ignoreRecord: true)
                                                     ->validationMessages(['unique' => 'This login already belongs to another employee.'])
-                                                    ->helperText('Their admin login. It gets the system access of their position, and of any position they are acting in.'),
+                                                    ->helperText('Filled in automatically when a login has the same email address. Choose one only if theirs is different. It gets the system access of their position, and of any position they are acting in.'),
                                             ]),
                                     ]),
 

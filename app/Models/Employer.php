@@ -168,6 +168,15 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
 
     protected static function booted(): void
     {
+        // A login with the same email address is this employee's, unless one was chosen or removed by hand.
+        static::saving(function (Employer $employer): void {
+            if ($employer->user_id !== null || ! $employer->isDirty('email') || ($employer->exists && $employer->isDirty('user_id'))) {
+                return;
+            }
+
+            $employer->user_id = User::query()->withEmail($employer->email)->whereDoesntHave('employer')->value('id');
+        });
+
         // Someone who moves away no longer heads the unit or department they left.
         static::saved(function (Employer $employer): void {
             if ($employer->wasRecentlyCreated || ! $employer->wasChanged(['unit_id', 'department_id'])) {

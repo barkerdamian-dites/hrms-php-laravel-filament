@@ -142,8 +142,8 @@ class ApprovalWorkflowResource extends Resource
             ->visible(fn (Get $get): bool => $isRole($get) && filled($get($roleField)) && (int) $get($roleField) !== Role::where('name', Utils::getSuperAdminName())->value('id'))
             ->helperText(fn (Get $get): ?string => match (RoleScope::of($get($name))) {
                 RoleScope::Anyone => null,
-                RoleScope::Ministry => 'Their login must be linked to an employee in that ministry.',
-                RoleScope::Department => "Their login must be linked to an employee in that department. If the {$whose} has no department, the ministry is used.",
+                RoleScope::Ministry => 'Where they work comes from the employee record with the same email address as their login.',
+                RoleScope::Department => "Where they work comes from the employee record with the same email address as their login. If the {$whose} has no department, the ministry is used.",
             });
     }
 
