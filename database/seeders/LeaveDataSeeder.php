@@ -9,6 +9,7 @@ use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\LeaveApprovalService;
 use App\Services\LeaveBalanceService;
+use App\Settings\LeaveTrackingSettings;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,7 @@ class LeaveDataSeeder extends Seeder
         $entries = [];
         $touched = [];
         $startOfYear = Carbon::today()->startOfYear();
+        app(LeaveTrackingSettings::class)->fill(['since' => $startOfYear->toDateString()])->save();
 
         foreach ($employers as $employer) {
             $hire = Carbon::parse($employer->hire_date->format('Y-m-d'));
