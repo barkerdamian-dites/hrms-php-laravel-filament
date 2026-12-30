@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ApplicantStatus;
 use App\Enums\ApprovalStatus;
+use App\Enums\RoleScope;
 use App\Models\Applicant;
 use App\Models\ApplicantApproval;
 use App\Models\Employer;
@@ -21,7 +22,7 @@ use Spatie\Permission\Models\Role;
  */
 class HiringWorkflowService
 {
-    public function __construct(private LeaveApprovalChain $approvers) {}
+    public function __construct(private LeaveApprovalChain $approvers, private RoleApprovers $roleApprovers) {}
 
     /** Copy the opening's workflow onto the application. False when no workflow is set up yet. */
     public function start(Applicant $applicant): bool
@@ -36,7 +37,7 @@ class HiringWorkflowService
         DB::transaction(function () use ($applicant, $opening, $workflow): void {
             foreach (array_values($workflow->steps) as $index => $step) {
                 $applicant->approvals()->create([
-                    ...collect($this->withMinistry($step, $opening->ministry_id))->only(['name', 'applicant_status', 'position_id', 'ministry_id', 'department_id', 'unit_id', 'employer_id', 'role_id'])->all(),
+                    ...collect($this->atOpening($step, $opening->ministry_id, $opening->department_id))->only(['name', 'applicant_status', 'position_id', 'ministry_id', 'department_id', 'unit_id', 'employer_id', 'role_id', 'role_scope'])->all(),
                     'is_shortlisted' => (bool) ($step['is_shortlisted'] ?? false),
                     'approver_type' => $step['type'],
                     'step' => $index + 1,
@@ -73,7 +74,7 @@ class HiringWorkflowService
         }
 
         if ($approval->approver_type === LeaveApprovalChain::TYPE_ROLE) {
-            return $actor instanceof User && $approval->role_id !== null && $actor->roles->contains('id', $approval->role_id);
+            return $actor instanceof User && $this->roleApprovers->matches($actor, $approval->approverStep());
         }
 
         return $employee !== null && $this->approvers->approversFor($approval->approverStep())->contains('id', $employee->id);
@@ -177,9 +178,9 @@ class HiringWorkflowService
      * @param  array<int|string, array<string, mixed>>  $steps
      * @return array<int, array<string, mixed>>
      */
-    public function diagram(array $steps, ?int $ministryId = null): array
+    public function diagram(array $steps, ?int $ministryId = null, ?int $departmentId = null): array
     {
-        return array_map(fn (array $step): array => $this->describe($this->withMinistry($step, $ministryId)), array_values($steps));
+        return array_map(fn (array $step): array => $this->describe($this->atOpening($step, $ministryId, $departmentId)), array_values($steps));
     }
 
     /**
@@ -213,6 +214,13 @@ class HiringWorkflowService
         }
 
         $description = $this->approvers->describe($step);
+        $noAccess = $type === LeaveApprovalChain::TYPE_ROLE && ! $this->roleSeesApplicants((int) $chosen)
+            ? 'This role has no access to Applicants, so it can\'t open applications. Give it access under Roles.'
+            : null;
+
+        if ($type === LeaveApprovalChain::TYPE_ROLE && $this->roleApprovers->isLimited($step) && blank($step['ministry_id'] ?? null)) {
+            return [...$base, 'title' => $description['title'], 'unit' => 'In the job opening\'s '.RoleScope::of($step['role_scope'])->value, 'warning' => $noAccess];
+        }
 
         // Which ministry depends on the opening, so who holds the post isn't known yet.
         if ($type === LeaveApprovalChain::TYPE_POSITION && blank($step['ministry_id'] ?? null)) {
@@ -226,8 +234,7 @@ class HiringWorkflowService
             'people' => $description['people'],
             'warning' => match (true) {
                 $description['missing'] => 'Nobody can approve this right now. Applications will wait here.',
-                $type === LeaveApprovalChain::TYPE_ROLE && ! $this->roleSeesApplicants((int) $chosen) => 'This role has no access to Applicants, so it can\'t open applications. Give it access under Roles.',
-                default => null,
+                default => $noAccess,
             },
         ];
     }
@@ -240,11 +247,17 @@ class HiringWorkflowService
     }
 
     /**
+     * Fill in the opening's own ministry or department where a stage asks for it.
+     *
      * @param  array<string, mixed>  $step
      * @return array<string, mixed>
      */
-    private function withMinistry(array $step, ?int $ministryId): array
+    private function atOpening(array $step, ?int $ministryId, ?int $departmentId): array
     {
+        if (($step['type'] ?? null) === LeaveApprovalChain::TYPE_ROLE) {
+            return $this->roleApprovers->place($step, $ministryId, $departmentId);
+        }
+
         return ($step['type'] ?? null) === LeaveApprovalChain::TYPE_POSITION && blank($step['ministry_id'] ?? null)
             ? [...$step, 'ministry_id' => $ministryId, 'department_id' => null, 'unit_id' => null]
             : $step;

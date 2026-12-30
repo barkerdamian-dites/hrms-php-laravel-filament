@@ -221,7 +221,7 @@ class JobPositionResource extends Resource
                             ->live(),
                         View::make('filament.applicants.workflow')
                             ->visible(fn (Get $get): bool => static::workflowFor($get) !== null)
-                            ->viewData(fn (Get $get): array => ['stages' => app(HiringWorkflowService::class)->diagram(static::workflowFor($get)?->steps ?? [], static::id($get('ministry_id')))]),
+                            ->viewData(fn (Get $get): array => ['stages' => app(HiringWorkflowService::class)->diagram(static::workflowFor($get)?->steps ?? [], static::id($get('ministry_id')), static::id($get('department_id')))]),
                     ]),
                 Section::make('Publishing')
                     ->icon(Heroicon::GlobeAlt)

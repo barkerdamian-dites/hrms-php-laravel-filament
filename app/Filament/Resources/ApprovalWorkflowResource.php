@@ -4,11 +4,14 @@ namespace App\Filament\Resources;
 
 use App\Enums\ApproverType;
 use App\Enums\EmploymentActionType;
+use App\Enums\RoleScope;
 use App\Filament\Resources\ApprovalWorkflowResource\Pages;
 use App\Models\ApprovalWorkflow;
 use App\Models\Ministry;
 use App\Models\User;
 use BackedEnum;
+use BezhanSalleh\FilamentShield\Support\Utils;
+use Closure;
 use Filament\Actions;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -83,7 +86,7 @@ class ApprovalWorkflowResource extends Resource
                             ->defaultItems(1)
                             ->addActionLabel('Add approval step')
                             ->itemLabel(fn (array $state): ?string => $state['name'] ?? null)
-                            ->columns(3)
+                            ->columns(['default' => 1, 'md' => 2])
                             ->schema([
                                 TextInput::make('name')
                                     ->label('Step name')
@@ -100,8 +103,10 @@ class ApprovalWorkflowResource extends Resource
                                     ->label('Role')
                                     ->options(fn (): array => Role::where('guard_name', 'web')->orderBy('name')->pluck('name', 'id')->all())
                                     ->native(false)
+                                    ->live()
                                     ->visible(fn (Get $get): bool => $get('approver_type') === ApproverType::Role->value)
                                     ->required(fn (Get $get): bool => $get('approver_type') === ApproverType::Role->value),
+                                static::roleScopeSelect('employee', fn (Get $get): bool => $get('approver_type') === ApproverType::Role->value),
                                 Select::make('user_id')
                                     ->label('User')
                                     ->options(fn (): array => User::orderBy('name')->pluck('name', 'id')->all())
@@ -113,7 +118,33 @@ class ApprovalWorkflowResource extends Resource
                             ->mutateRelationshipDataBeforeSaveUsing(fn (array $data): array => static::cleanStep($data))
                             ->mutateRelationshipDataBeforeCreateUsing(fn (array $data): array => static::cleanStep($data)),
                     ]),
-            ]);
+            ])
+            ->columns(1);
+    }
+
+    /**
+     * Which holders of the chosen role can approve. Shared by every workflow that takes a role. Not asked for super
+     * admins, who can always approve.
+     *
+     * @param  string  $whose  Whose ministry or department "own" means, e.g. "employee"
+     */
+    public static function roleScopeSelect(string $whose, Closure $isRole, string $name = 'role_scope', string $roleField = 'role_id'): Select
+    {
+        return Select::make($name)
+            ->label('Who with this role')
+            ->options(RoleScope::options($whose))
+            ->default(RoleScope::Anyone->value)
+            ->afterStateHydrated(fn (Select $component, mixed $state) => $component->state(RoleScope::of($state)->value))
+            ->dehydrateStateUsing(fn (mixed $state): string => RoleScope::of($state)->value)
+            ->selectablePlaceholder(false)
+            ->native(false)
+            ->live()
+            ->visible(fn (Get $get): bool => $isRole($get) && filled($get($roleField)) && (int) $get($roleField) !== Role::where('name', Utils::getSuperAdminName())->value('id'))
+            ->helperText(fn (Get $get): ?string => match (RoleScope::of($get($name))) {
+                RoleScope::Anyone => null,
+                RoleScope::Ministry => 'Their login must be linked to an employee in that ministry.',
+                RoleScope::Department => "Their login must be linked to an employee in that department. If the {$whose} has no department, the ministry is used.",
+            });
     }
 
     /**
@@ -125,6 +156,7 @@ class ApprovalWorkflowResource extends Resource
         $type = ApproverType::tryFrom((string) ($data['approver_type'] ?? ''));
 
         $data['role_id'] = $type === ApproverType::Role ? ($data['role_id'] ?? null) : null;
+        $data['role_scope'] = $type === ApproverType::Role ? ($data['role_scope'] ?? RoleScope::Anyone->value) : RoleScope::Anyone->value;
         $data['user_id'] = $type === ApproverType::User ? ($data['user_id'] ?? null) : null;
 
         return $data;

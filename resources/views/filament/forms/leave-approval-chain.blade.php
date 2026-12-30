@@ -54,7 +54,7 @@
                     @endif
                     @if ($step['missing'])
                         <span class="text-xs font-medium text-danger-600 dark:text-danger-400">Nobody can approve this step right now; it is skipped.</span>
-                    @elseif ($step['type'] !== 'role' && $step['people'] !== [])
+                    @elseif ($step['people'] !== [])
                         <span class="text-xs text-gray-700 dark:text-gray-300">{{ $step['type'] !== 'employee' ? 'Now: ' : 'Covered by: ' }}{{ implode(', ', $step['people']) }}</span>
                     @endif
                 </div>
@@ -90,7 +90,7 @@
                             @endif
                             @if ($final['missing'])
                                 <span class="text-xs font-medium text-danger-600 dark:text-danger-400">Nobody can approve this right now; it goes to the fallback approver.</span>
-                            @elseif ($final['kind'] === 'position' && $final['people'] !== [])
+                            @elseif ($final['people'] !== [])
                                 <span class="text-xs text-gray-700 dark:text-gray-300">Now: {{ implode(', ', $final['people']) }}</span>
                             @endif
                             <div class="mt-1 flex flex-wrap gap-1">

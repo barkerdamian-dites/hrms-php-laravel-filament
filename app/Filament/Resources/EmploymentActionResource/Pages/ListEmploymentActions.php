@@ -6,8 +6,10 @@ use App\Enums\ApprovalStatus;
 use App\Enums\ApproverType;
 use App\Enums\EmploymentActionStatus;
 use App\Enums\EmploymentActionType;
+use App\Enums\RoleScope;
 use App\Filament\Resources\EmploymentActionResource;
 use App\Models\EmploymentAction;
+use App\Services\RoleApprovers;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\ListRecords;
@@ -64,6 +66,7 @@ class ListEmploymentActions extends ListRecords
         $user = auth()->user();
         $isSuperAdmin = $user?->hasRole(Utils::getSuperAdminName()) ?? false;
         $roleIds = $user?->roles->pluck('id')->all() ?? [];
+        $places = $user ? app(RoleApprovers::class)->placesOf($user) : ['ministries' => [], 'departments' => []];
 
         return $query
             ->where('status', EmploymentActionStatus::Pending)
@@ -71,7 +74,13 @@ class ListEmploymentActions extends ListRecords
                 ->where('status', ApprovalStatus::Pending)
                 ->whereRaw('step = (select min(a.step) from employment_action_approvals a where a.employment_action_id = employment_action_approvals.employment_action_id and a.status = ?)', [ApprovalStatus::Pending->value])
                 ->when(! $isSuperAdmin, fn (Builder $approvals) => $approvals->where(fn (Builder $approvals) => $approvals
-                    ->where(fn (Builder $approvals) => $approvals->where('approver_type', ApproverType::Role)->whereIn('role_id', $roleIds))
+                    ->where(fn (Builder $approvals) => $approvals
+                        ->where('approver_type', ApproverType::Role)
+                        ->whereIn('role_id', $roleIds)
+                        ->where(fn (Builder $approvals) => $approvals
+                            ->where('role_scope', RoleScope::Anyone)
+                            ->orWhereIn('department_id', $places['departments'])
+                            ->orWhere(fn (Builder $approvals) => $approvals->whereNull('department_id')->whereIn('ministry_id', $places['ministries']))))
                     ->orWhere(fn (Builder $approvals) => $approvals->where('approver_type', ApproverType::User)->whereIn('user_id', $user?->coveredUserIds() ?? []))
                     ->orWhere(fn (Builder $approvals) => $approvals->where('approver_type', ApproverType::DirectManager)->whereIn('manager_employer_id', $user?->managerEmployerIds() ?? []))))
             )

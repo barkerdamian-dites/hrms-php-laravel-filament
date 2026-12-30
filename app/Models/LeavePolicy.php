@@ -4,8 +4,10 @@ namespace App\Models;
 
 use App\Enums\LeaveAccrualStartRule;
 use App\Enums\LeaveAccrualUnit;
+use App\Enums\RoleScope;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Services\RoleApprovers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
@@ -41,6 +43,7 @@ class LeavePolicy extends Model
         'requires_approval',
         'final_approver',
         'final_role_id',
+        'final_role_scope',
         'final_position_id',
         'final_ministry_id',
         'final_department_id',
@@ -110,7 +113,11 @@ class LeavePolicy extends Model
     public function finalStepFor(Employer $employee): ?array
     {
         return match ($this->final_approver) {
-            self::FINAL_ROLE => $this->final_role_id ? ['type' => 'role', 'role_id' => $this->final_role_id] : null,
+            self::FINAL_ROLE => $this->final_role_id ? app(RoleApprovers::class)->place([
+                'type' => 'role',
+                'role_id' => $this->final_role_id,
+                ...($this->finalRoleScope() === RoleScope::Anyone ? [] : ['role_scope' => $this->finalRoleScope()->value]),
+            ], $employee->ministry_id, $employee->department_id) : null,
             self::FINAL_POSITION => $this->final_position_id ? [
                 'type' => 'position',
                 'position_id' => $this->final_position_id,
@@ -122,11 +129,20 @@ class LeavePolicy extends Model
         };
     }
 
+    private function finalRoleScope(): RoleScope
+    {
+        return RoleScope::of($this->final_role_scope);
+    }
+
     /** Who gives final approval, in words. */
     public function finalApproverLabel(): string
     {
         return match ($this->final_approver) {
-            self::FINAL_ROLE => $this->finalRole ? Str::headline($this->finalRole->name) : 'Role not chosen',
+            self::FINAL_ROLE => $this->finalRole ? Str::headline($this->finalRole->name).match ($this->finalRoleScope()) {
+                RoleScope::Ministry => ' · employee\'s ministry',
+                RoleScope::Department => ' · employee\'s department',
+                default => '',
+            } : 'Role not chosen',
             self::FINAL_POSITION => ($this->finalPosition?->getTranslation('name', 'en') ?? 'Position not chosen')
                 .' · '.($this->finalUnit?->displayName() ?? $this->finalDepartment?->displayName() ?? $this->finalMinistry?->displayName() ?? 'employee\'s ministry'),
             default => 'Head of department',

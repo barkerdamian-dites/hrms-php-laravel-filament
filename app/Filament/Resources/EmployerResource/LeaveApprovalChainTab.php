@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\EmployerResource;
 
+use App\Enums\RoleScope;
+use App\Filament\Resources\ApprovalWorkflowResource;
 use App\Filament\Resources\UnitResource;
 use App\Models\Department;
 use App\Models\Employer;
@@ -9,6 +11,7 @@ use App\Models\LeavePolicy;
 use App\Models\Ministry;
 use App\Models\Position;
 use App\Services\LeaveApprovalChain;
+use App\Services\RoleApprovers;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
@@ -230,9 +233,10 @@ class LeaveApprovalChainTab
                 ->visible(fn (Get $get): bool => $get('type') === LeaveApprovalChain::TYPE_ROLE)
                 ->native(false)
                 ->options(fn (): array => Role::query()->where('name', '!=', Utils::getSuperAdminName())->orderBy('name')->get()->mapWithKeys(fn (Role $role): array => [$role->id => Str::headline($role->name)])->all())
-                ->helperText('Anyone whose login has this role can approve, including through a position.')
+                ->helperText('Counts roles given to a login directly or through a position.')
                 ->required()
                 ->live(),
+            ApprovalWorkflowResource::roleScopeSelect('employee', fn (Get $get): bool => $get('type') === LeaveApprovalChain::TYPE_ROLE),
             Text::make(fn (Get $get): string => static::whoNow([
                 'type' => $get('type'),
                 'position_id' => $get('position_id'),
@@ -242,20 +246,29 @@ class LeaveApprovalChainTab
                 'head_unit_id' => $get('head_unit_id'),
                 'employer_id' => $get('employer_id'),
                 'role_id' => $get('role_id'),
-            ]))
+                'role_scope' => $get('role_scope'),
+            ], $employee))
                 ->color('gray'),
         ];
     }
 
     /** @param  array<string, mixed>  $step */
-    private static function whoNow(array $step): string
+    private static function whoNow(array $step, Employer $employee): string
     {
         if (blank($step['type'] ?? null) || ($step['type'] === LeaveApprovalChain::TYPE_POSITION && blank($step['position_id'])) || ($step['type'] === LeaveApprovalChain::TYPE_EMPLOYEE && blank($step['employer_id'])) || ($step['type'] === LeaveApprovalChain::TYPE_UNIT_HEAD && blank($step['head_unit_id']))) {
             return ' ';
         }
 
         if ($step['type'] === LeaveApprovalChain::TYPE_ROLE) {
-            return ' ';
+            $step = app(RoleApprovers::class)->place($step, $employee->ministry_id, $employee->department_id);
+
+            if (blank($step['role_id']) || ! app(RoleApprovers::class)->isLimited($step)) {
+                return ' ';
+            }
+
+            $description = app(LeaveApprovalChain::class)->describe($step);
+
+            return $description['missing'] ? 'Nobody in '.$description['unit'].' has this role, so this step would be skipped.' : 'Currently: '.implode(', ', $description['people']);
         }
 
         $description = app(LeaveApprovalChain::class)->describe(static::clean([$step])[0] ?? $step);
@@ -308,7 +321,11 @@ class LeaveApprovalChainTab
                 LeaveApprovalChain::TYPE_POSITION => ['type' => LeaveApprovalChain::TYPE_POSITION, 'position_id' => $int($step['position_id'] ?? null), 'ministry_id' => $int($step['ministry_id'] ?? null), 'department_id' => $int($step['department_id'] ?? null), 'unit_id' => $int($step['unit_id'] ?? null)],
                 LeaveApprovalChain::TYPE_UNIT_HEAD => ['type' => LeaveApprovalChain::TYPE_UNIT_HEAD, 'unit_id' => $int($step['head_unit_id'] ?? $step['unit_id'] ?? null)],
                 LeaveApprovalChain::TYPE_EMPLOYEE => ['type' => LeaveApprovalChain::TYPE_EMPLOYEE, 'employer_id' => $int($step['employer_id'] ?? null)],
-                default => ['type' => LeaveApprovalChain::TYPE_ROLE, 'role_id' => $int($step['role_id'] ?? null)],
+                default => [
+                    'type' => LeaveApprovalChain::TYPE_ROLE,
+                    'role_id' => $int($step['role_id'] ?? null),
+                    ...(RoleScope::of($step['role_scope'] ?? null) === RoleScope::Anyone ? [] : ['role_scope' => RoleScope::of($step['role_scope'])->value]),
+                ],
             })
             ->all();
     }

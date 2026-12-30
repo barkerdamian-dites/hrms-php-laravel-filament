@@ -11,6 +11,7 @@ use App\Models\LeavePolicy;
 use App\Models\Ministry;
 use App\Models\Position;
 use App\Models\Unit;
+use App\Models\User;
 use App\Settings\LeaveApprovalSettings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -22,7 +23,8 @@ use Spatie\Permission\Models\Role;
  * A step is an array: ['type' => 'position', 'position_id', 'unit_id', 'department_id', 'ministry_id'] (whoever holds
  * that position there, or is acting in it), ['type' => 'unit_head', 'unit_id'] (whoever heads that unit, or is acting
  * for them), ['type' => 'employee', 'employer_id'] (that person, or whoever is acting for them) or
- * ['type' => 'role', 'role_id'] (any login with that role, e.g. HR).
+ * ['type' => 'role', 'role_id', 'role_scope'] (a login with that role, e.g. HR: any, or only in the employee's own
+ * ministry or department).
  *
  * By default the chain follows the chain of command: the direct manager, then each manager above them who is still
  * in the employee's department (or ministry when they have no department), ending with its head. Staff in a unit always
@@ -50,7 +52,7 @@ class LeaveApprovalChain
     /** Statuses whose holders cannot approve anything. */
     private const INACTIVE_STATUS_CODES = ['terminated', 'suspended'];
 
-    public function __construct(private LeaveApprovalSettings $settings, private DefaultManagerService $managers) {}
+    public function __construct(private LeaveApprovalSettings $settings, private DefaultManagerService $managers, private RoleApprovers $roleApprovers) {}
 
     /**
      * The chain used for the employee: their own one when it has been changed, otherwise the default.
@@ -59,7 +61,13 @@ class LeaveApprovalChain
      */
     public function for(Employer $employee): array
     {
-        return $this->isCustom($employee) ? array_values($employee->leave_approval_chain) : $this->defaultFor($employee);
+        if (! $this->isCustom($employee)) {
+            return $this->defaultFor($employee);
+        }
+
+        return array_map(fn (array $step): array => ($step['type'] ?? null) === self::TYPE_ROLE
+            ? $this->roleApprovers->place($step, $employee->ministry_id, $employee->department_id)
+            : $step, array_values($employee->leave_approval_chain));
     }
 
     public function isCustom(Employer $employee): bool
@@ -146,6 +154,10 @@ class LeaveApprovalChain
     public function canBeApproved(array $step, ?Employer $employee = null): bool
     {
         if (($step['type'] ?? null) === self::TYPE_ROLE) {
+            if ($this->roleApprovers->isLimited($step)) {
+                return $this->roleApprovers->usersFor($step)->contains(fn (User $user): bool => $user->id !== $employee?->user_id);
+            }
+
             $role = Role::find($step['role_id'] ?? 0);
 
             return $role !== null && $role->users()->when($employee?->user_id, fn ($query, $userId) => $query->whereKeyNot($userId))->exists();
@@ -165,7 +177,10 @@ class LeaveApprovalChain
         }
 
         return match ($step['type']) {
-            self::TYPE_ROLE => (int) $step['role_id'] === (int) ($other['role_id'] ?? 0),
+            self::TYPE_ROLE => (int) $step['role_id'] === (int) ($other['role_id'] ?? 0)
+                && $this->roleApprovers->isLimited($step) === $this->roleApprovers->isLimited($other)
+                && (int) ($step['department_id'] ?? 0) === (int) ($other['department_id'] ?? 0)
+                && (int) ($step['ministry_id'] ?? 0) === (int) ($other['ministry_id'] ?? 0),
             self::TYPE_EMPLOYEE => (int) $step['employer_id'] === (int) ($other['employer_id'] ?? 0),
             self::TYPE_UNIT_HEAD => (int) $step['unit_id'] === (int) ($other['unit_id'] ?? 0),
             default => (int) $step['position_id'] === (int) ($other['position_id'] ?? 0)
@@ -278,6 +293,17 @@ class LeaveApprovalChain
 
         if ($type === self::TYPE_ROLE) {
             $role = Role::find($step['role_id'] ?? 0);
+
+            if ($role && $place = $this->roleApprovers->placeName($step)) {
+                $people = $this->roleApprovers->usersFor($step)->pluck('name')->all();
+
+                return [
+                    'title' => Str::headline($role->name),
+                    'unit' => $place,
+                    'people' => $people,
+                    'missing' => $people === [],
+                ];
+            }
 
             $hasMembers = $role?->users()->exists() ?? false;
 

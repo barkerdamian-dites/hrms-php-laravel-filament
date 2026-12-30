@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ApproverType;
+use App\Enums\RoleScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Permission\Models\Role;
@@ -15,6 +16,7 @@ class ApprovalWorkflowStep extends Model
         'name',
         'approver_type',
         'role_id',
+        'role_scope',
         'user_id',
     ];
 
@@ -22,6 +24,7 @@ class ApprovalWorkflowStep extends Model
     {
         return [
             'approver_type' => ApproverType::class,
+            'role_scope' => RoleScope::class,
             'step' => 'integer',
         ];
     }
