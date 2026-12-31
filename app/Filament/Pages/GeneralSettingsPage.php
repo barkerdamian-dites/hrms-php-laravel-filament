@@ -14,13 +14,18 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use UnitEnum;
 
-class GeneralSettingsPage extends SettingsPage {
+class GeneralSettingsPage extends SettingsPage
+{
+    use HasPageShield {
+        canAccess as protected hasPagePermission;
+    }
 
-    use HasPageShield;
-    
     protected static string|BackedEnum|null $navigationIcon = Heroicon::Cog6Tooth;
+
     protected static string|UnitEnum|null $navigationGroup = 'Settings';
+
     protected static ?string $navigationLabel = 'General';
+
     protected static ?int $navigationSort = 1;
 
     protected static string $settings = GeneralSettings::class;
@@ -28,7 +33,8 @@ class GeneralSettingsPage extends SettingsPage {
     public static function canAccess(): bool
     {
         $user = Filament::auth()?->user();
-        return $user?->hasRole(Utils::getSuperAdminName()) || parent::canAccess();
+
+        return $user?->hasRole(Utils::getSuperAdminName()) || static::hasPagePermission();
     }
 
     public function form(Schema $schema): Schema
@@ -62,7 +68,7 @@ class GeneralSettingsPage extends SettingsPage {
                                     ->groupBy('group')
                                     ->map(fn ($items) => $items->pluck('label', 'route'))
                                     ->toArray()
-                            )
+                            ),
                     ])
                     ->helperText('Add links to your most frequently used pages for quick access from the dashboard.'),
             ]);

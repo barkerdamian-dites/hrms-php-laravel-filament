@@ -4,11 +4,13 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
+use App\Services\EmployeeLoginService;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -85,6 +87,7 @@ class UserResource extends Resource
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('email')
+                    ->description(fn (User $record): ?string => $record->must_change_password ? 'Still on a temporary password' : null)
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('employer.full_name')
@@ -105,6 +108,20 @@ class UserResource extends Resource
             ->filters([])
             ->recordActions([
                 Actions\EditAction::make(),
+                Actions\Action::make('emailTemporaryPassword')
+                    ->label('Email temporary password')
+                    ->icon(Heroicon::Envelope)
+                    ->color('gray')
+                    ->authorize('update')
+                    ->hidden(fn (User $record): bool => $record->is(auth()->user()))
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (User $record): string => "A new temporary password will be sent to {$record->email}. Their current password stops working, and they choose a new one when they sign in.")
+                    ->modalSubmitActionLabel('Send')
+                    ->action(function (User $record, EmployeeLoginService $logins): void {
+                        $logins->emailTemporaryPassword($record)
+                            ? Notification::make()->title('Temporary password sent')->success()->send()
+                            : Notification::make()->title('The email could not be sent')->body('Their password has not been changed.')->danger()->send();
+                    }),
                 Impersonate::make()
                     ->redirectTo(route('filament.admin.home')),
             ])

@@ -16,6 +16,7 @@ class ProcessEmploymentActions extends Command
     {
         $result = $service->processDue();
         $access->syncAll();
+        $access->createMissingLogins();
 
         $this->info("Applied {$result['applied']} and ended {$result['reverted']} employment actions.");
 

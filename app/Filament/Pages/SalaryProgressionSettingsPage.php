@@ -21,7 +21,9 @@ use UnitEnum;
 
 class SalaryProgressionSettingsPage extends SettingsPage
 {
-    use HasPageShield;
+    use HasPageShield {
+        canAccess as protected hasPagePermission;
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::ArrowTrendingUp;
 
@@ -39,7 +41,7 @@ class SalaryProgressionSettingsPage extends SettingsPage
     {
         $user = Filament::auth()?->user();
 
-        return $user?->hasRole(Utils::getSuperAdminName()) || parent::canAccess();
+        return $user?->hasRole(Utils::getSuperAdminName()) || static::hasPagePermission();
     }
 
     /** @return array<int, string> */

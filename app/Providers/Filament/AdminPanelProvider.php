@@ -2,7 +2,12 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\ChoosePassword;
+use App\Filament\Auth\NoAccess;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\EditProfile;
+use App\Http\Middleware\ExplainMissingAccess;
+use App\Http\Middleware\RequireOwnPassword;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Actions\Action;
 use Filament\Enums\GlobalSearchPosition;
@@ -25,6 +30,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -69,6 +75,10 @@ class AdminPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
             ])
+            ->authMiddleware([RequireOwnPassword::class], isPersistent: true)
+            ->authMiddleware([ExplainMissingAccess::class])
+            ->authenticatedRoutes(fn () => Route::get('/no-access', NoAccess::class)->name('auth.no-access'))
+            ->authenticatedRoutes(fn () => Route::get('/choose-password', ChoosePassword::class)->name('auth.choose-password'))
             ->sidebarCollapsibleOnDesktop(true)
             ->maxContentWidth(Width::Full)
             ->spa(true)
@@ -78,6 +88,7 @@ class AdminPanelProvider extends PanelProvider
                 'profile' => Action::make('profile')
                     ->label('Edit Profile & Settings')
                     ->url('/admin/edit-profile')
+                    ->visible(fn (): bool => EditProfile::canAccess())
                     ->icon('heroicon-s-pencil-square'),
                 'logout' => fn (Action $action) => $action
                     ->label('Log out')

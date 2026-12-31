@@ -62,6 +62,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
         ];
     }
 
@@ -98,6 +99,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
 
     protected static function booted(): void
     {
+        // Unlinked first, so the employee remembers their login was removed and isn't given another.
+        static::deleting(function (User $user): void {
+            Employer::query()->where('user_id', $user->id)->get()->each(fn (Employer $employer) => $employer->update(['user_id' => null]));
+        });
+
         // The employee with the same email address is the person behind this login.
         static::saved(function (User $user): void {
             if ((! $user->wasRecentlyCreated && ! $user->wasChanged('email')) || $user->employer()->exists()) {

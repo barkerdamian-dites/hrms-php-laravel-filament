@@ -343,7 +343,7 @@ class EmployerResource extends Resource
                                                     ->preload()
                                                     ->unique(ignoreRecord: true)
                                                     ->validationMessages(['unique' => 'This login already belongs to another employee.'])
-                                                    ->helperText('Filled in automatically when a login has the same email address. Choose one only if theirs is different. It gets the system access of their position, and of any position they are acting in.'),
+                                                    ->helperText('Filled in automatically. If their position gives system access and they have no login, one is created and a temporary password is emailed to them. Choose one here only if theirs uses a different email address.'),
                                                 Text::make(fn (Get $get): string => static::paidFromLabel($get))->columnSpanFull(),
                                             ]),
                                     ]),

@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 class PositionAccessService
 {
+    public function __construct(private EmployeeLoginService $logins) {}
+
     /** Employment statuses that hold no position access. */
     public const INACTIVE_STATUS_CODES = ['terminated', 'suspended'];
 
@@ -56,11 +58,30 @@ class PositionAccessService
         $this->syncUser($user);
     }
 
+    /** Creates their login if their position gives access and they have none yet. */
     public function syncEmployer(Employer $employer): void
     {
-        if ($employer->user_id && $user = User::find($employer->user_id)) {
-            $this->syncUser($user);
+        if ($employer->user_id) {
+            if ($user = User::find($employer->user_id)) {
+                $this->syncUser($user);
+            }
+
+            return;
         }
+
+        if ($this->roleIdsFor($employer) !== []) {
+            $this->logins->createFor($employer);
+        }
+    }
+
+    /** Create logins for everyone whose position gives access but who has none yet. */
+    public function createMissingLogins(): void
+    {
+        Employer::query()
+            ->whereNull('user_id')
+            ->where('login_removed', false)
+            ->get()
+            ->each(fn (Employer $employer) => $this->syncEmployer($employer));
     }
 
     /** Re-check everyone who holds or is acting in the position, e.g. after its roles change. */
@@ -73,8 +94,8 @@ class PositionAccessService
             ->pluck('employer_id');
 
         Employer::query()
-            ->whereNotNull('user_id')
             ->where(fn ($query) => $query->where('position_id', $position->id)->orWhereIn('id', $actingIds))
+            ->get()
             ->each(fn (Employer $employer) => $this->syncEmployer($employer));
     }
 
@@ -87,17 +108,23 @@ class PositionAccessService
             ->each(fn (User $user) => $this->syncUser($user));
     }
 
+    /** @return array<int, int> */
+    public function wantedRoleIds(User $user): array
+    {
+        $employer = Employer::query()->where('user_id', $user->id)->first();
+
+        return $employer ? $this->roleIdsFor($employer) : [];
+    }
+
     /**
      * Roles from the employee's current position (the acting one while acting) and, while acting,
      * their own position too. None while suspended or after termination.
      *
      * @return array<int, int>
      */
-    public function wantedRoleIds(User $user): array
+    private function roleIdsFor(Employer $employer): array
     {
-        $employer = Employer::with('employmentStatus')->where('user_id', $user->id)->first();
-
-        if (! $employer || in_array($employer->employmentStatus?->code, self::INACTIVE_STATUS_CODES, true)) {
+        if (in_array($employer->employmentStatus()->value('code'), self::INACTIVE_STATUS_CODES, true)) {
             return [];
         }
 
