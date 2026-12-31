@@ -16,6 +16,7 @@ use Filament\Actions;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
@@ -70,13 +71,24 @@ class HiringWorkflowResource extends Resource
                             ->inline(false),
                     ]),
                 Section::make('Shortlisting')
-                    ->description('A shortlisted applicant fills in their personal details on the application status page and hands in these documents. They cannot be accepted until everything is in.')
+                    ->description('A shortlisted applicant fills in their personal details on the application status page and uploads these documents. They cannot be accepted until everything is in.')
                     ->schema([
                         TagsInput::make('required_documents')
+                            ->label('Documents to upload')
                             ->placeholder('Type a document and press Enter')
-                            ->helperText('For example: Police certificate of character. Below, switch on "Shortlisted" for the stage where the applicant is asked for them.')
-                            ->default(['Police certificate of character'])
+                            ->helperText('Applicants are asked for the documents listed here when they are shortlisted. Below, switch on "Shortlisted" for the stage where that happens.')
+                            ->default(HiringWorkflow::DEFAULT_DOCUMENTS)
+                            ->suggestions([...HiringWorkflow::DEFAULT_DOCUMENTS, 'Social security card', 'Driver\'s licence', 'Academic certificates', 'Marriage certificate', 'Work permit'])
+                            ->reorderable()
+                            ->live()
                             ->nestedRecursiveRules(['string', 'max:100']),
+                        Textarea::make('document_instructions')
+                            ->label('Instructions for the applicant')
+                            ->helperText('Shown above the list of documents on the applicant\'s page. A change shows straight away, also to applicants already shortlisted.')
+                            ->default(HiringWorkflow::DEFAULT_DOCUMENT_INSTRUCTIONS)
+                            ->visible(fn (Get $get): bool => filled($get('required_documents')))
+                            ->rows(5)
+                            ->maxLength(3000),
                     ]),
                 Section::make('Stages')
                     ->description('Changes apply to new applications. Applications already in progress keep the stages they started with.')

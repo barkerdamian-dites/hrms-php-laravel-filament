@@ -5,11 +5,12 @@
 
     $needsDetails = ! $applicant->details_submitted_at;
     $documents = $applicant->outstandingDocuments();
+    $instructions = $applicant->documentInstructions();
 @endphp
 
-<x-careers.layout title="Your details">
+<x-careers.layout title="Your details and documents">
     <div class="mx-auto max-w-2xl">
-        <h1 class="text-3xl font-semibold tracking-tight text-stone-900">Your details</h1>
+        <h1 class="text-3xl font-semibold tracking-tight text-stone-900">Your details and documents</h1>
         <p class="mt-2 text-stone-600">{{ $applicant->full_name }} · {{ $applicant->jobPosition?->title }}</p>
 
         @if (session('details_saved'))
@@ -54,10 +55,13 @@
                 @if ($documents)
                     <section @class(['space-y-4', 'border-t border-stone-200 pt-6' => $needsDetails])>
                         <div>
-                            <h2 class="text-lg font-semibold text-stone-900">Documents</h2>
-                            <p class="text-sm text-stone-500">{{ $needsDetails ? 'If you are still waiting for one, send your details now and come back with it.' : 'If you are still waiting for one, come back when you have it.' }} You can't be accepted until all of them are in.</p>
+                            <h2 class="text-lg font-semibold text-stone-900">Additional documents</h2>
+                            @if ($instructions) <p class="mt-1 whitespace-pre-line text-sm text-stone-600 [overflow-wrap:anywhere]">{{ $instructions }}</p> @endif
                             @error('documents') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
+                        @if ($applicant->documents->isNotEmpty())
+                            <p class="text-sm text-green-800">Already received: {{ $applicant->documents->pluck('name')->implode(', ') }}</p>
+                        @endif
                         @foreach ($documents as $index => $document)
                             <x-careers.field name="documents.{{ $index }}" :label="$document" type="file" accept=".pdf,.jpg,.jpeg,.png" :required="false" optional-text="required, can follow later" help="PDF, JPG or PNG, up to 5 MB." />
                         @endforeach

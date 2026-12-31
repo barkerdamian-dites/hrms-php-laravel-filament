@@ -195,6 +195,17 @@ class Applicant extends Model
         return array_diff($this->required_documents ?? [], $this->documents->pluck('name')->all());
     }
 
+    /** What the applicant reads above the documents they must upload. */
+    public function documentInstructions(): ?string
+    {
+        return $this->jobPosition?->hiringWorkflow()?->document_instructions;
+    }
+
+    public function hasAdditionalDocuments(): bool
+    {
+        return $this->documents->isNotEmpty() || ($this->details_requested_at !== null && $this->outstandingDocuments() !== []);
+    }
+
     /** @return array<int, string> Everything still needed before the candidate can be accepted. */
     public function outstandingDetails(): array
     {

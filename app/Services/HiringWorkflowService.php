@@ -45,7 +45,6 @@ class HiringWorkflowService
                 ]);
             }
 
-            $applicant->required_documents = array_values($workflow->required_documents ?? []);
             $applicant->unsetRelation('approvals');
             $this->advance($applicant);
         });
@@ -127,9 +126,17 @@ class HiringWorkflowService
             return;
         }
 
-        $applicant->required_documents ??= array_values($applicant->jobPosition?->hiringWorkflow()?->required_documents ?? []);
-        $applicant->details_requested_at = now();
+        $this->openDetailsForm($applicant);
         $applicant->save();
+    }
+
+    /** Asks for the documents the workflow lists now, which may have changed since the application came in. */
+    private function openDetailsForm(Applicant $applicant): void
+    {
+        $workflow = $applicant->jobPosition?->hiringWorkflow();
+
+        $applicant->required_documents = $workflow ? array_values($workflow->required_documents ?? []) : ($applicant->required_documents ?? []);
+        $applicant->details_requested_at = now();
     }
 
     public function canReject(Applicant $applicant, User|Employer $actor): bool
@@ -287,8 +294,8 @@ class HiringWorkflowService
         $current = $applicant->currentApproval();
 
         // Without a shortlisting stage the details are asked for at the end, since nobody can be accepted without them.
-        if (! $current || $current->is_shortlisted) {
-            $applicant->details_requested_at ??= now();
+        if (! $applicant->details_requested_at && (! $current || $current->is_shortlisted)) {
+            $this->openDetailsForm($applicant);
         }
 
         $applicant->update(['status' => $current?->applicant_status ?? ApplicantStatus::Approved]);

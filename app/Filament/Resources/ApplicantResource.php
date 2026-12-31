@@ -26,6 +26,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -74,8 +75,8 @@ class ApplicantResource extends Resource
                         View::make('filament.applicants.workflow-progress')
                             ->viewData(fn (Applicant $record): array => ['applicant' => $record]),
                     ]),
-                Section::make('Shortlisting details')
-                    ->description('Personal details and documents for the employee record. Only people who manage applicants see these.')
+                Section::make('Personal details')
+                    ->description('Filled in once shortlisted, for the employee record. Only people who manage applicants see these.')
                     ->icon(Heroicon::Star)
                     ->visible(fn (?Applicant $record): bool => $record?->details_requested_at !== null && (auth()->user()?->can('update', $record) ?? false))
                     ->schema([
@@ -143,6 +144,14 @@ class ApplicantResource extends Resource
                             ->maxSize(5120)
                             ->downloadable()
                             ->columnSpanFull(),
+                        Fieldset::make('Additional documents')
+                            ->visible(fn (?Applicant $record): bool => $record?->hasAdditionalDocuments() ?? false)
+                            ->columns(1)
+                            ->columnSpanFull()
+                            ->schema([
+                                View::make('filament.applicants.documents')
+                                    ->viewData(fn (Applicant $record): array => ['applicant' => $record]),
+                            ]),
                         Textarea::make('cover_letter')
                             ->rows(6)
                             ->columnSpanFull(),
@@ -275,6 +284,7 @@ class ApplicantResource extends Resource
                     static::downloadResumeAction(),
                     static::previewCoverLetterAction(),
                     static::downloadCoverLetterAction(),
+                    static::additionalDocumentsAction(),
                     static::convertToEmployeeAction(),
                     Actions\EditAction::make(),
                     Actions\DeleteAction::make(),
@@ -489,6 +499,19 @@ class ApplicantResource extends Resource
     public static function downloadCoverLetterAction(): Action
     {
         return static::downloadDocumentAction('downloadCoverLetter', 'cover-letter', 'Cover Letter');
+    }
+
+    public static function additionalDocumentsAction(): Action
+    {
+        return Action::make('additionalDocuments')
+            ->label('Additional documents')
+            ->icon(Heroicon::DocumentDuplicate)
+            ->color('gray')
+            ->visible(fn (Applicant $record): bool => $record->hasAdditionalDocuments())
+            ->modalHeading(fn (Applicant $record): string => "{$record->full_name} — Additional documents")
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close')
+            ->modalContent(fn (Applicant $record) => view('filament.applicants.documents', ['applicant' => $record]));
     }
 
     private static function previewDocumentAction(string $name, string $document, string $label): Action
