@@ -30,10 +30,10 @@ class ApplicantDocumentController extends Controller
         ]);
     }
 
-    /** What a shortlisted applicant handed in is personal, so only admins who manage applicants see it, not every approver. */
+    /** An additional document from a shortlisted applicant, open to the same people as the resume. */
     public function supporting(Applicant $applicant, ApplicantDocument $document): StreamedResponse
     {
-        abort_unless(Auth::guard('web')->user()?->can('update', $applicant) && Storage::disk(Applicant::RESUME_DISK)->exists($document->path), 404);
+        abort_unless($this->mayView($applicant) && Storage::disk(Applicant::RESUME_DISK)->exists($document->path), 404);
 
         return Storage::disk(Applicant::RESUME_DISK)->response($document->path, $document->downloadName(), [
             'Content-Type' => match (strtolower(pathinfo($document->path, PATHINFO_EXTENSION))) {
@@ -60,13 +60,14 @@ class ApplicantDocumentController extends Controller
 
     private function ensureViewable(Applicant $applicant, string $document): void
     {
-        $employee = Auth::guard('employer')->user();
-        $allowed = Auth::guard('web')->user()?->can('view', $applicant)
-            || ($employee && app(HiringWorkflowService::class)->canDecide($applicant, $employee));
+        abort_unless($this->mayView($applicant) && $applicant->hasDocument($document), 404);
+    }
 
-        abort_unless(
-            $allowed && $applicant->hasDocument($document),
-            404,
-        );
+    private function mayView(Applicant $applicant): bool
+    {
+        $employee = Auth::guard('employer')->user();
+
+        return Auth::guard('web')->user()?->can('view', $applicant)
+            || ($employee && app(HiringWorkflowService::class)->canDecide($applicant, $employee));
     }
 }

@@ -45,11 +45,26 @@
                     <div class="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
                         @if ($outstanding = $applicant->outstandingDetails())
                             <p class="font-semibold">You have been shortlisted. We need more from you.</p>
-                            <p class="mt-1 text-sm">You cannot be accepted until we have:</p>
-                            <ul class="mt-1 list-disc ps-5 text-sm">
-                                @foreach ($outstanding as $item)<li>{{ $item }}</li>@endforeach
-                            </ul>
-                            <a href="{{ route('careers.details') }}" class="mt-3 inline-block rounded-lg bg-stone-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-700">Complete your details</a>
+                            @unless ($applicant->details_submitted_at)
+                                <h3 class="mt-4 text-sm font-semibold">Personal details</h3>
+                                <p class="mt-1 text-sm">Fill in a short form with your personal details and an emergency contact.</p>
+                            @endunless
+                            @if ($applicant->outstandingDocuments())
+                                <h3 class="mt-4 text-sm font-semibold">Additional documents to upload</h3>
+                                @if ($instructions = $applicant->documentInstructions())
+                                    <p class="mt-1 whitespace-pre-line text-sm [overflow-wrap:anywhere]">{{ $instructions }}</p>
+                                @endif
+                                <ul class="mt-2 list-disc ps-5 text-sm">
+                                    @foreach ($applicant->required_documents as $document)
+                                        <li>{{ $document }} @if ($applicant->documents->contains('name', $document))<span class="font-medium text-green-800">(received)</span>@endif</li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                            <a href="{{ route('careers.details') }}" class="mt-4 inline-block rounded-lg bg-stone-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-700">{{ match (true) {
+                                ! $applicant->outstandingDocuments() => 'Complete your details',
+                                $applicant->details_submitted_at !== null => 'Upload documents',
+                                default => 'Complete your details and upload documents',
+                            } }}</a>
                         @else
                             <p class="font-semibold">You have been shortlisted.</p>
                             <p class="mt-1 text-sm">We have received your details and documents. There is nothing more to send.</p>

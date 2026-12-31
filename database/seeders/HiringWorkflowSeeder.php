@@ -28,7 +28,7 @@ class HiringWorkflowSeeder extends Seeder
         HiringWorkflow::firstOrCreate(['ministry_id' => null], [
             'name' => 'Standard hiring',
             'is_active' => true,
-            'required_documents' => ['Police certificate of character'],
+            'required_documents' => HiringWorkflow::DEFAULT_DOCUMENTS,
             'steps' => [
                 $stage('HR screening', ApplicantStatus::Screening, $hr),
                 [...$stage('Interview', ApplicantStatus::Interview, $hr), 'is_shortlisted' => true],

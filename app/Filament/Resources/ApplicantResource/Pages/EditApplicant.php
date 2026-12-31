@@ -30,6 +30,7 @@ class EditApplicant extends EditRecord
                 ApplicantResource::previewCoverLetterAction(),
                 ApplicantResource::downloadResumeAction(),
                 ApplicantResource::downloadCoverLetterAction(),
+                ApplicantResource::additionalDocumentsAction(),
             ])->label('Files')->icon(Heroicon::PaperClip)->color('gray')->button(),
             Actions\ActionGroup::make([
                 ApplicantResource::requestDetailsAction()->after($refresh),

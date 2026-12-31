@@ -67,7 +67,7 @@ class HiringApprovals extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => static::awaitingQuery(static::employee())->with(['jobPosition.ministry', 'approvals']))
+            ->query(fn (): Builder => static::awaitingQuery(static::employee())->with(['jobPosition.ministry', 'approvals', 'documents']))
             ->defaultSort('created_at')
             ->emptyStateHeading('Nothing waiting for you')
             ->emptyStateDescription('Job applications that need your decision appear here.')

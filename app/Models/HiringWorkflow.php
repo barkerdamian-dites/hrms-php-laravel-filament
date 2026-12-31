@@ -27,12 +27,23 @@ class HiringWorkflow extends Model
     /** @use HasFactory<HiringWorkflowFactory> */
     use HasFactory;
 
+    /** The documents a new workflow asks for, until someone changes the list. */
+    public const DEFAULT_DOCUMENTS = ['Passport', 'Birth certificate', 'Police certificate of character'];
+
+    /** What a shortlisted applicant reads above the documents, until someone changes it. */
+    public const DEFAULT_DOCUMENT_INSTRUCTIONS = "Please upload each document listed here. Clear scans or photos are fine.\n\nIf you are still waiting for one, send what you have now and come back later with the rest. You cannot be accepted until we have all of them.";
+
+    protected $attributes = [
+        'document_instructions' => self::DEFAULT_DOCUMENT_INSTRUCTIONS,
+    ];
+
     protected $fillable = [
         'name',
         'ministry_id',
         'is_active',
         'steps',
         'required_documents',
+        'document_instructions',
         'created_by',
         'updated_by',
     ];

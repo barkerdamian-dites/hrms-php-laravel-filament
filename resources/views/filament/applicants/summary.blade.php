@@ -6,7 +6,12 @@
             $isWord = str_ends_with(strtolower($applicant->documentPath($document)), '.docx');
 
             return ['label' => $label, 'url' => route($isWord ? 'applicants.word-document' : 'applicants.document', [$applicant, $document])];
-        });
+        })
+        ->values()
+        ->concat($applicant->documents->map(fn (\App\Models\ApplicantDocument $document): array => [
+            'label' => $document->name,
+            'url' => route('applicants.supporting-document', [$applicant, $document]),
+        ]));
 @endphp
 <div class="space-y-5">
     <div>
@@ -17,7 +22,7 @@
         @if ($files->isNotEmpty())
             <div class="mt-3 flex flex-wrap gap-2">
                 @foreach ($files as $file)
-                    <x-filament::button tag="a" :href="$file['url']" target="_blank" color="gray" size="sm" icon="heroicon-m-document-text">Open {{ strtolower($file['label']) }}</x-filament::button>
+                    <x-filament::button tag="a" :href="$file['url']" target="_blank" color="gray" size="sm" icon="heroicon-m-document-text">Open {{ lcfirst($file['label']) }}</x-filament::button>
                 @endforeach
             </div>
         @endif

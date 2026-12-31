@@ -3,6 +3,7 @@
 use App\Enums\ApplicantStatus;
 use App\Filament\Resources\ApplicantResource\Pages\EditApplicant;
 use App\Filament\Resources\ApplicantResource\Pages\ListApplicants;
+use App\Filament\Resources\HiringWorkflowResource\Pages\EditHiringWorkflow;
 use App\Models\Applicant;
 use App\Models\Employer;
 use App\Models\HiringWorkflow;
@@ -190,7 +191,7 @@ it('closes the form when the application is rejected', function () {
     $this->get(route('careers.details'))->assertRedirect(route('careers.status'));
 });
 
-it('shows documents only to admins who manage applicants', function () {
+it('shows documents only to people who can see the application', function () {
     shortlist();
     Storage::disk(Applicant::RESUME_DISK)->put('applicant-documents/police.pdf', 'pdf');
     $this->applicant->addDocument(POLICE_CERTIFICATE, 'applicant-documents/police.pdf');
@@ -225,4 +226,80 @@ it('carries the details and documents over to the employee', function () {
         ->and($employee->phone_number_2)->toBe('+1 264 497 5555')
         ->and($employee->emergency_contact[0]['name'])->toBe('Rose Webster')
         ->and($employee->documents()->pluck('document_type')->sort()->values()->all())->toBe(['Certificate', 'Passport']);
+});
+
+it('shows the workflow\'s own instructions and the documents to upload once shortlisted', function () {
+    $this->workflow->update(['document_instructions' => 'Bring <b>certified</b> copies to the HR office too.']);
+    checkApplicationStatus()->assertDontSee('certified');
+
+    shortlist();
+    checkApplicationStatus()->assertSee(['Additional documents to upload', 'Bring <b>certified</b> copies', POLICE_CERTIFICATE, 'Passport', 'upload documents'])->assertDontSee('(received)');
+    $this->get(route('careers.details'))->assertSee(['Additional documents', 'Bring <b>certified</b> copies']);
+
+    $this->applicant->addDocument('Passport', 'applicant-documents/passport.pdf');
+    checkApplicationStatus()->assertSee('(received)');
+    $this->get(route('careers.details'))->assertSee('Already received: Passport');
+});
+
+it('asks for the documents the workflow lists when the applicant is shortlisted, and keeps them after that', function () {
+    $this->workflow->update(['required_documents' => ['Passport', 'Birth certificate']]);
+    shortlist();
+    expect($this->applicant->fresh()->outstandingDocuments())->toBe(['Passport', 'Birth certificate']);
+
+    $this->workflow->update(['required_documents' => ['Work permit']]);
+    $this->service->approve($this->applicant, $this->admin);
+    expect($this->applicant->fresh()->required_documents)->toBe(['Passport', 'Birth certificate']);
+});
+
+it('lets HR change the documents and the instructions on the workflow', function () {
+    $this->actingAs($this->admin);
+
+    Livewire::test(EditHiringWorkflow::class, ['record' => $this->workflow->id])
+        ->assertSchemaStateSet(['document_instructions' => HiringWorkflow::DEFAULT_DOCUMENT_INSTRUCTIONS])
+        ->fillForm(['required_documents' => ['Passport', 'Birth certificate'], 'document_instructions' => 'Colour scans only.'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->workflow->fresh())->required_documents->toBe(['Passport', 'Birth certificate'])->document_instructions->toBe('Colour scans only.');
+});
+
+it('shows the additional documents with the application', function () {
+    $this->actingAs($this->admin);
+    Livewire::test(EditApplicant::class, ['record' => $this->applicant->id])->assertDontSee('Additional documents')->assertActionHidden('additionalDocuments');
+
+    shortlist();
+    Storage::disk(Applicant::RESUME_DISK)->put('applicant-documents/passport.pdf', 'pdf');
+    $this->applicant->addDocument('Passport', 'applicant-documents/passport.pdf');
+    $url = route('applicants.supporting-document', [$this->applicant, $this->applicant->documents->sole()]);
+
+    Livewire::test(EditApplicant::class, ['record' => $this->applicant->id])
+        ->assertSee(['Additional documents', 'Received', 'Waiting'])
+        ->assertSee($url)
+        ->assertActionVisible('additionalDocuments');
+    Livewire::test(ListApplicants::class)
+        ->mountAction(TestAction::make('approve')->table($this->applicant))
+        ->assertMountedActionModalSee('Open passport')
+        ->assertMountedActionModalSeeHtml($url);
+});
+
+it('lets the approver of the current stage open the additional documents, and nobody else', function () {
+    [$approver, $colleague] = array_map(fn (string $name): Employer => Employer::create([
+        'full_name' => ['en' => $name], 'genre' => 'male', 'email' => "{$name}@example.com", 'phone_number_1' => "+1 264 {$name}",
+        'date_of_birth' => '1980-01-01', 'marital_status' => 'single', 'emergency_contact' => [], 'hire_date' => '2020-01-01',
+        'ministry_id' => $this->applicant->jobPosition->ministry_id,
+    ]), ['approver', 'colleague']);
+    $steps = $this->workflow->steps;
+    $steps[1] = ['name' => 'Interview', 'applicant_status' => 'interview', 'type' => 'employee', 'employer_id' => $approver->id, 'is_shortlisted' => true];
+    $this->workflow->update(['steps' => $steps]);
+    $applicant = Applicant::factory()->create(['job_position_id' => $this->applicant->job_position_id]);
+    $this->service->approve($applicant, $this->admin);
+    Storage::disk(Applicant::RESUME_DISK)->put('applicant-documents/passport.pdf', 'pdf');
+    $applicant->addDocument('Passport', 'applicant-documents/passport.pdf');
+    $url = route('applicants.supporting-document', [$applicant, $applicant->documents->sole()]);
+
+    $this->actingAs($colleague, 'employer')->get($url)->assertNotFound();
+    $this->actingAs($approver, 'employer')->get($url)->assertOk();
+
+    $this->service->approve($applicant, $approver);
+    $this->get($url)->assertNotFound();
 });
