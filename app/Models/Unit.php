@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Models\Concerns\HasHeadOfEstimates;
 use App\Services\DefaultManagerService;
 use Database\Factories\UnitFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,6 +26,7 @@ class Unit extends Model
     /** @use HasFactory<UnitFactory> */
     use HasFactory;
 
+    use HasHeadOfEstimates;
     use HasTranslations;
 
     public array $translatable = ['name'];
@@ -33,6 +35,7 @@ class Unit extends Model
         'department_id',
         'name',
         'head_employer_id',
+        'head_of_estimates',
         'created_by',
         'updated_by',
     ];
@@ -64,6 +67,12 @@ class Unit extends Model
     {
         return $this->getTranslation('name', $locale ?? app()->getLocale())
             ?: $this->getTranslation('name', 'en');
+    }
+
+    /** @return array<int, self|Department|Ministry|null> */
+    protected function headOfEstimatesPlaces(): array
+    {
+        return [$this, $this->department, $this->department?->ministry];
     }
 
     public function department(): BelongsTo

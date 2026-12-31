@@ -10,6 +10,7 @@ use App\Enums\PayBasis;
 use App\Models\Concerns\BelongsToUnit;
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Models\Concerns\HasHeadOfEstimates;
 use App\Services\DefaultManagerService;
 use App\Services\PositionAccessService;
 use Filament\Models\Contracts\FilamentUser;
@@ -18,6 +19,7 @@ use Filament\Models\Contracts\HasName;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -30,8 +32,16 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     use BelongsToUnit;
     use HasActivityLogging;
     use HasCreatedUpdatedBy;
+    use HasHeadOfEstimates;
     use HasTranslations;
     use Notifiable;
+
+    /** The same rule as headOfEstimatesPlaces(), for searching and sorting. */
+    public const HEAD_OF_ESTIMATES_SQL = "coalesce(
+        (select nullif(units.head_of_estimates, '') from units where units.id = employers.unit_id),
+        (select nullif(departments.head_of_estimates, '') from departments where departments.id = employers.department_id),
+        (select nullif(ministries.head_of_estimates, '') from ministries where ministries.id = employers.ministry_id)
+    )";
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -43,6 +53,9 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     protected $hidden = ['password', 'remember_token'];
 
     protected $fillable = [
+        'employee_number',
+        'file_reference',
+        'career_stream',
         'full_name',
         'profile_picture',
         'genre',
@@ -92,6 +105,17 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'last_increment_on' => 'date',
         'leave_approval_chain' => 'array',
     ];
+
+    /** Blank is stored as empty, so employees without an ID yet don't clash with each other. */
+    protected function employeeNumber(): Attribute
+    {
+        return Attribute::set(fn (?string $value): ?string => trim((string) $value) ?: null);
+    }
+
+    protected function careerStream(): Attribute
+    {
+        return Attribute::set(fn (?string $value): ?string => strtoupper(trim((string) $value)) ?: null);
+    }
 
     public function department()
     {
@@ -150,6 +174,18 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     protected function ableToManage(Builder $query): void
     {
         $query->whereDoesntHave('employmentStatus', fn (Builder $query) => $query->whereIn('code', DefaultManagerService::INACTIVE_STATUS_CODES));
+    }
+
+    /** @return array<int, Unit|Department|Ministry|null> */
+    protected function headOfEstimatesPlaces(): array
+    {
+        return [$this->unit, $this->department, $this->ministry];
+    }
+
+    #[Scope]
+    protected function paidFrom(Builder $query, string $headOfEstimates): void
+    {
+        $query->whereRaw(self::HEAD_OF_ESTIMATES_SQL.' = ?', [$headOfEstimates]);
     }
 
     /** Where they work, smallest part first, e.g. "Payroll · Finance" or "Ministry of Health office". */

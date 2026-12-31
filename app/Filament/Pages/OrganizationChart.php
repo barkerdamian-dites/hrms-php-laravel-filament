@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Concerns\HeadOfEstimates;
 use App\Filament\Resources\DepartmentResource;
 use App\Filament\Resources\UnitResource;
 use App\Models\Department;
@@ -103,6 +104,7 @@ class OrganizationChart extends Page
             ->schema([
                 static::translatableTabs('name', 'Ministry Name', required: true),
                 static::translatableTabs('address', 'Address'),
+                HeadOfEstimates::field(),
             ])
             ->action(function (array $data): void {
                 $ministry = Ministry::create($data);
@@ -120,10 +122,12 @@ class OrganizationChart extends Page
             ->fillForm(fn (array $arguments): array => [
                 'name' => $this->findMinistry($arguments)->getTranslations('name'),
                 'address' => $this->findMinistry($arguments)->getTranslations('address'),
+                'head_of_estimates' => $this->findMinistry($arguments)->head_of_estimates,
             ])
             ->schema([
                 static::translatableTabs('name', 'Name', required: true),
                 static::translatableTabs('address', 'Address'),
+                HeadOfEstimates::field(),
             ])
             ->action(function (array $data, array $arguments): void {
                 $this->findMinistry($arguments)->update($data);
@@ -166,8 +170,9 @@ class OrganizationChart extends Page
             ->modalHeading(fn (array $arguments): string => 'Add a department to '.$this->findMinistry($arguments)->displayName())
             ->modalSubmitActionLabel('Add department')
             ->authorize(fn (): bool => Gate::allows('create', Department::class))
-            ->schema([
+            ->schema(fn (array $arguments): array => [
                 static::translatableTabs('name', 'Department Name', required: true),
+                HeadOfEstimates::field(fn (): Ministry => $this->findMinistry($arguments)),
             ])
             ->action(function (array $data, array $arguments): void {
                 $department = $this->findMinistry($arguments)->departments()->create($data);
@@ -186,6 +191,7 @@ class OrganizationChart extends Page
                 'ministry_id' => $this->findDepartment($arguments)->ministry_id,
                 'name' => $this->findDepartment($arguments)->getTranslations('name'),
                 'head_employer_id' => $this->findDepartment($arguments)->head_employer_id,
+                'head_of_estimates' => $this->findDepartment($arguments)->head_of_estimates,
             ])
             ->schema(fn (array $arguments): array => [
                 Select::make('ministry_id')
@@ -193,14 +199,16 @@ class OrganizationChart extends Page
                     ->native(false)
                     ->options(fn (): array => $this->unitOptions())
                     ->required()
+                    ->live()
                     ->helperText('Changing this moves the department with its units and employees.'),
                 DepartmentResource::headSelect($this->findDepartment($arguments)),
+                HeadOfEstimates::field(fn (Get $get): ?Ministry => Ministry::find($get('ministry_id'))),
                 static::translatableTabs('name', 'Department Name', required: true),
             ])
             ->action(function (array $data, array $arguments): void {
                 $department = $this->findDepartment($arguments);
 
-                $department->update(['name' => $data['name'], 'head_employer_id' => $data['head_employer_id'] ?? null]);
+                $department->update(['name' => $data['name'], 'head_employer_id' => $data['head_employer_id'] ?? null, 'head_of_estimates' => $data['head_of_estimates'] ?? null]);
                 $department->moveToMinistry(Ministry::findOrFail($data['ministry_id']));
 
                 Notification::make()->title('Saved')->success()->send();
@@ -268,6 +276,7 @@ class OrganizationChart extends Page
             ->schema(fn (array $arguments): array => [
                 static::translatableTabs('name', 'Unit Name', required: true),
                 UnitResource::headSelect(fn (): int => (int) $arguments['department']),
+                HeadOfEstimates::field(fn (): Department => $this->findDepartment($arguments)),
             ])
             ->action(function (array $data, array $arguments): void {
                 $unit = $this->findDepartment($arguments)->units()->create($data);
@@ -286,6 +295,7 @@ class OrganizationChart extends Page
                 'department_id' => $this->findUnit($arguments)->department_id,
                 'name' => $this->findUnit($arguments)->getTranslations('name'),
                 'head_employer_id' => $this->findUnit($arguments)->head_employer_id,
+                'head_of_estimates' => $this->findUnit($arguments)->head_of_estimates,
             ])
             ->schema(fn (array $arguments): array => [
                 Select::make('department_id')
@@ -297,13 +307,14 @@ class OrganizationChart extends Page
                     ->live()
                     ->helperText('Changing this moves the unit and its employees.'),
                 UnitResource::headSelect(fn (Get $get): ?int => $get('department_id') ? (int) $get('department_id') : null, $this->findUnit($arguments)),
+                HeadOfEstimates::field(fn (Get $get): ?Department => Department::find($get('department_id'))),
                 static::translatableTabs('name', 'Unit Name', required: true),
             ])
             ->action(function (array $data, array $arguments): void {
                 $unit = $this->findUnit($arguments);
 
                 $unit->moveToDepartment(Department::findOrFail($data['department_id']));
-                $unit->update(['name' => $data['name'], 'head_employer_id' => $data['head_employer_id'] ?? null]);
+                $unit->update(['name' => $data['name'], 'head_employer_id' => $data['head_employer_id'] ?? null, 'head_of_estimates' => $data['head_of_estimates'] ?? null]);
 
                 Notification::make()->title('Saved')->success()->send();
             });

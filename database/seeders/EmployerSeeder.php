@@ -88,6 +88,14 @@ class EmployerSeeder extends Seeder
         $status = $person['status'] ?? 'FT';
 
         $employer = Employer::create([
+            'employee_number' => (string) (1000 + $key),
+            'file_reference' => sprintf('PF/%04d', $key),
+            'career_stream' => match (true) {
+                $person['position'] === 'General Manager' => 'E1',
+                str_contains($person['position'], 'Manager'), $person['position'] === 'Chief Accountant' => 'M2',
+                in_array($person['position'], ['Software Engineer', 'Network Administrator', 'Accountant', 'Legal Advisor'], true) => 'T2',
+                default => 'S2',
+            },
             'full_name' => Demo::t($person['en'], $person['ckb'], $person['ar']),
             'genre' => $person['gender'],
             'email' => $person['email'],

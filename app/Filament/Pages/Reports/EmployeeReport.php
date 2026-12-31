@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Concerns\HeadOfEstimates;
+use App\Filament\Resources\EmployerResource;
 use App\Filament\Resources\UnitResource;
 use App\Models\Employer;
 use BackedEnum;
@@ -40,9 +42,12 @@ class EmployeeReport extends Page implements HasTable
                     ->with(['department', 'unit', 'position', 'ministry', 'employmentStatus', 'manager'])
             )
             ->columns([
-                TextColumn::make('id')
-                    ->label('#')
-                    ->sortable(),
+                TextColumn::make('employee_number')
+                    ->label('Employee ID')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('full_name')
                     ->label('Full Name')
                     ->formatStateUsing(fn ($record) => $record->getTranslation('full_name', 'en'))
@@ -68,6 +73,14 @@ class EmployeeReport extends Page implements HasTable
                     ->label('Ministry')
                     ->formatStateUsing(fn ($record) => $record->ministry?->getTranslation('name', 'en'))
                     ->sortable(),
+                EmployerResource::careerStreamColumn(),
+                TextColumn::make('file_reference')
+                    ->label('File ref. no.')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                HeadOfEstimates::employeeColumn(),
                 TextColumn::make('hire_date')
                     ->label('Hire Date')
                     ->date()
@@ -102,6 +115,8 @@ class EmployeeReport extends Page implements HasTable
                     ->native(false)
                     ->searchable()
                     ->preload(),
+                EmployerResource::careerStreamFilter(),
+                HeadOfEstimates::employeeFilter(),
                 SelectFilter::make('employment_status_id')
                     ->label('Employment Status')
                     ->relationship('employmentStatus', 'name')

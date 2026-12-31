@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Concerns\HeadOfEstimates;
 use App\Filament\Resources\MinistryResource\Pages;
 use App\Models\Ministry;
 use BackedEnum;
@@ -37,6 +38,7 @@ class MinistryResource extends Resource
             ->schema([
                 static::translatableTabs('name', 'Name', required: true),
                 static::translatableTabs('address', 'Address'),
+                HeadOfEstimates::field(),
             ]);
     }
 
@@ -55,6 +57,7 @@ class MinistryResource extends Resource
                     ->trueIcon(Heroicon::Star)
                     ->falseIcon(null)
                     ->toggleable(),
+                HeadOfEstimates::column(),
                 TextColumn::make('address')
                     ->formatStateUsing(fn (Ministry $record): ?string => $record->getTranslation('address', 'en'))
                     ->limit(50)

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Concerns\HeadOfEstimates;
 use App\Filament\Resources\DepartmentResource\Pages;
 use App\Models\Department;
 use App\Models\Employer;
@@ -12,6 +13,7 @@ use BackedEnum;
 use Filament\Actions;
 use Filament\Forms\Components\Select;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -44,8 +46,10 @@ class DepartmentResource extends Resource
                     ->searchable()
                     ->preload()
                     ->required()
+                    ->live()
                     ->helperText('Moving a department to another ministry also moves its units and employees.'),
                 static::headSelect()->hiddenOn('create'),
+                HeadOfEstimates::field(fn (Get $get): ?Ministry => Ministry::find($get('ministry_id'))),
                 static::translatableTabs('name', 'Department Name', required: true),
             ]);
     }
@@ -53,6 +57,7 @@ class DepartmentResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('ministry'))
             ->columns([
                 TextColumn::make('name')
                     ->formatStateUsing(fn (Department $record): string => $record->getTranslation('name', 'en'))
@@ -67,6 +72,7 @@ class DepartmentResource extends Resource
                     ->label('Head')
                     ->state(fn (Department $record): ?string => app(DefaultManagerService::class)->departmentHead($record)?->getTranslation('full_name', 'en'))
                     ->placeholder('—'),
+                HeadOfEstimates::column(),
                 TextColumn::make('units_count')
                     ->label('Units')
                     ->counts('units')

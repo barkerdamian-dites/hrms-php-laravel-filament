@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasActivityLogging;
 use App\Models\Concerns\HasCreatedUpdatedBy;
+use App\Models\Concerns\HasHeadOfEstimates;
 use Database\Factories\MinistryFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +28,7 @@ class Ministry extends Model
     /** @use HasFactory<MinistryFactory> */
     use HasFactory;
 
+    use HasHeadOfEstimates;
     use HasTranslations;
 
     public array $translatable = ['name', 'address'];
@@ -34,6 +36,7 @@ class Ministry extends Model
     protected $fillable = [
         'name',
         'address',
+        'head_of_estimates',
         'is_governor_office',
         'created_by',
         'updated_by',
@@ -74,6 +77,12 @@ class Ministry extends Model
     {
         return $this->getTranslation('name', $locale ?? app()->getLocale())
             ?: $this->getTranslation('name', 'en');
+    }
+
+    /** @return array<int, self> */
+    protected function headOfEstimatesPlaces(): array
+    {
+        return [$this];
     }
 
     public function departments(): HasMany

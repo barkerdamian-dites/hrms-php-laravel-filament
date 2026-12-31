@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Concerns\HasTranslatableFields;
+use App\Filament\Concerns\HeadOfEstimates;
 use App\Filament\Resources\UnitResource\Pages;
 use App\Models\Department;
 use App\Models\Employer;
@@ -55,6 +56,7 @@ class UnitResource extends Resource
                     ->afterStateUpdated(fn (Set $set, string $operation) => $operation === 'create' ? $set('head_employer_id', null) : null)
                     ->helperText('Moving a unit to another department also moves its employees.'),
                 static::headSelect(fn (Get $get): ?int => $get('department_id') ? (int) $get('department_id') : null),
+                HeadOfEstimates::field(fn (Get $get): ?Department => Department::find($get('department_id'))),
                 static::translatableTabs('name', 'Unit Name', required: true),
             ]);
     }
@@ -76,6 +78,7 @@ class UnitResource extends Resource
                     ->label('Head')
                     ->formatStateUsing(fn (Unit $record): ?string => $record->head?->getTranslation('full_name', 'en'))
                     ->placeholder('No head'),
+                HeadOfEstimates::column(),
                 TextColumn::make('employers_count')
                     ->label('Employees')
                     ->counts('employers')

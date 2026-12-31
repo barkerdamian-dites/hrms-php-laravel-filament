@@ -54,7 +54,11 @@ class OrganizationSeeder extends Seeder
             'Ministry of Finance' => array_keys($departmentNames),
         ];
 
+        $headsOfEstimates = ['Governor\'s Office' => '10', 'Ministry of Health' => '35', 'Ministry of Education' => '45', 'Ministry of Finance' => '55'];
+
         foreach (Ministry::all() as $ministry) {
+            $ministry->update(['head_of_estimates' => $headsOfEstimates[$ministry->getTranslation('name', 'en')] ?? null]);
+
             foreach ($structure[$ministry->getTranslation('name', 'en')] ?? [] as $departmentName) {
                 $ministry->departments()->create(['name' => $departmentNames[$departmentName]]);
             }
