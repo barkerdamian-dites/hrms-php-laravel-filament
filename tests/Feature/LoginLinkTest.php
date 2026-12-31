@@ -41,7 +41,9 @@ function employeeWithEmail(string $email, array $details = []): Employer
 }
 
 it('links a new login to the employee with the same email, and gives it their position\'s access', function () {
+    $this->position->roles()->detach();
     $employee = employeeWithEmail('Rose.Webster@gov.test');
+    $this->position->roles()->attach($this->positionRole);
     $login = User::factory()->create(['email' => 'rose.webster@gov.test']);
 
     expect($employee->fresh()->user_id)->toBe($login->id)
@@ -53,10 +55,11 @@ it('links a new employee to the login with the same email', function () {
 
     expect(employeeWithEmail('ROSE@gov.test')->user_id)->toBe($login->id)
         ->and($login->fresh()->hasRole($this->positionRole))->toBeTrue()
-        ->and(employeeWithEmail('someone.else@gov.test')->user_id)->toBeNull();
+        ->and(employeeWithEmail('someone.else@gov.test', ['position_id' => null])->user_id)->toBeNull();
 });
 
 it('links them when an email address is corrected on either side', function () {
+    $this->position->roles()->detach();
     $employee = employeeWithEmail('rose@old.test');
     $login = User::factory()->create(['email' => 'rose@gov.test']);
     $employee->update(['email' => 'rose@gov.test']);
@@ -83,7 +86,9 @@ it('keeps the position\'s access and the chosen role when a login is saved from 
     $admin = User::factory()->create();
     $admin->assignRole(Role::create(['name' => config('filament-shield.super_admin.name'), 'guard_name' => 'web']));
     $this->actingAs($admin);
+    $this->position->roles()->detach();
     $employee = employeeWithEmail('rose@gov.test');
+    $this->position->roles()->attach($this->positionRole);
 
     Livewire::test(CreateUser::class)
         ->fillForm(['name' => 'Rose Webster', 'email' => 'rose@gov.test', 'password' => 'secret-pass', 'roles' => $this->hrRole->id])
@@ -110,10 +115,12 @@ it('keeps the position\'s access and the chosen role when a login is saved from 
 });
 
 it('links logins that already existed when upgrading', function () {
+    $this->position->roles()->detach();
     $employee = employeeWithEmail('Rose@gov.test');
     $other = employeeWithEmail('sam@gov.test');
     $login = User::factory()->create(['email' => 'rose@gov.test']);
     DB::table('employers')->update(['user_id' => null]);
+    $this->position->roles()->attach($this->positionRole);
     DB::table('model_has_roles')->delete();
     DB::table('position_role_grants')->delete();
 

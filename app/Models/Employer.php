@@ -99,6 +99,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         'probation_period_end_date' => 'date',
         'contract_expiry_date' => 'date',
         'manager_set_manually' => 'boolean',
+        'login_removed' => 'boolean',
         'pay_basis' => PayBasis::class,
         'salary_step' => 'integer',
         'increment_month' => 'integer',
@@ -213,6 +214,13 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
             $employer->user_id = User::query()->withEmail($employer->email)->whereDoesntHave('employer')->value('id');
         });
 
+        // Someone whose login was taken away by hand isn't given a new one automatically.
+        static::updating(function (Employer $employer): void {
+            if ($employer->isDirty('user_id')) {
+                $employer->login_removed = $employer->user_id === null;
+            }
+        });
+
         // Someone who moves away no longer heads the unit or department they left.
         static::saved(function (Employer $employer): void {
             if ($employer->wasRecentlyCreated || ! $employer->wasChanged(['unit_id', 'department_id'])) {
@@ -242,7 +250,7 @@ class Employer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
         });
 
         static::saved(function (Employer $employer): void {
-            if (! $employer->wasChanged(['position_id', 'user_id', 'employment_status_id']) && ! $employer->wasRecentlyCreated) {
+            if (! $employer->wasChanged(['position_id', 'user_id', 'employment_status_id', 'email']) && ! $employer->wasRecentlyCreated) {
                 return;
             }
 

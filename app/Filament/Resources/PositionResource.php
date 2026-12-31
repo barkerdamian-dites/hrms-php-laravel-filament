@@ -75,7 +75,7 @@ class PositionResource extends Resource
                 ->getOptionLabelFromRecordUsing(fn (Model $record): string => Str::headline($record->name))
                 ->multiple()
                 ->preload()
-                ->helperText('Roles given automatically to the login of whoever holds this position, or is acting in it, for as long as they do. Removed again when they leave it.'),
+                ->helperText('Roles given automatically to whoever holds this position, or is acting in it, for as long as they do. Anyone without an admin login gets one, with a temporary password sent to their email. The roles are removed again when they leave it.'),
         ], fn ($field): bool => $withAccess || ! ($field instanceof Select && $field->getName() === 'roles')));
     }
 

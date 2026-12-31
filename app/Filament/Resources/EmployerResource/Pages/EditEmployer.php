@@ -31,5 +31,8 @@ class EditEmployer extends EditRecord
         if ($this->record->wasChanged(['pay_basis', 'salary_grade', 'salary_step'])) {
             $this->startScaleSalary($this->record, today());
         }
+
+        // Saving may have linked or created their login; without this a second save would unlink it.
+        $this->refreshFormData(['user_id']);
     }
 }
